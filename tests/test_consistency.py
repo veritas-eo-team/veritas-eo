@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 import src.detect.consistency as cons
 
@@ -83,6 +84,25 @@ def test_causality_prefix():
     full = cons.detect(df)
     for t in (100, 366, 370, 700):
         pd.testing.assert_frame_equal(cons.detect(df.iloc[:t]), full.iloc[:t])
+
+
+def test_sensor_class_sets_a_tolerance_floor():
+    assert cons.merge_params({"sensor_class": "gridded", "clearsky_tol": 0.0})["clearsky_tol"] == 0.0
+    assert cons.merge_params({"sensor_class": "CIMC_A", "clearsky_tol": 0.0})["clearsky_tol"] == 0.02
+    assert cons.merge_params({"sensor_class": "CIMC_B", "clearsky_tol": 0.01})["clearsky_tol"] == 0.05
+    assert cons.merge_params({"sensor_class": "CIMC_B", "clearsky_tol": 0.08})["clearsky_tol"] == 0.08
+    assert cons.merge_params({})["clearsky_tol"] == 0.03          # GRIDDED adds no floor
+    assert cons.merge_params({"sensor_class": "CIMC_A"})["clearsky_floor"] == 0.02
+    with pytest.raises(ValueError):
+        cons.merge_params({"sensor_class": "CIMC_C"})
+
+
+def test_sensor_class_floor_hides_an_inflation_below_the_pyranometer_tolerance():
+    df = clear_frame()
+    col = df.columns.get_loc("target")
+    df.iloc[:, col] = np.round(df[CLR].to_numpy() * 1.035, 2)      # +3.5% over clear-sky
+    assert cons.detect(df, params={"sensor_class": "GRIDDED", "clearsky_tol": 0.0})["over_clearsky"].any()
+    assert not cons.detect(df, params={"sensor_class": "CIMC_B"})["over_clearsky"].any()
 
 
 def test_natural_exceedance_rate_and_tolerance_choice():

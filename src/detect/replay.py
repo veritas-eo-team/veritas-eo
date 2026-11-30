@@ -13,11 +13,22 @@ causal rolling std of the target over std_window days. In deserts clear days loo
 so a near copy only alarms if the context disagrees: rolling mean |z| over the window
 > disagree_thr.
 
+Short copies: exact matching also runs at the window lengths in `m_scales` (default 3
+and 5 days), so a replay shorter than `m` is still a replay. A short window repeats by
+nature (two sunny days look alike), so a short-scale exact copy only counts when the
+context disagrees: rolling mean |z| over that window > disagree_thr. The near-copy
+profile stays at `m` only, because near-similarity over three days is dominated by
+natural repeats.
+
 Stuck: a run of >= stuck_run identical (rounded) values.
 
 score = max(2.0 if exact, near score, 2.0 if stuck); alarm = score >= 1.
 near score = near / near_thr * min(disagreement / disagree_thr, 1), capped at 0.99 when
 the context does not disagree. All signals are causal; NaN days score 0.
+
+Attribution: from the first alarm the copied stretch is extended forward while the
+target still equals the source shifted by the matched offset (span_tol), giving
+source_end and copy_end next to est_start and source_start.
 """
 from __future__ import annotations
 
@@ -34,14 +45,17 @@ log = get_logger(__name__)
 
 DEFAULTS: dict[str, Any] = {
     "m": 7,
+    "m_scales": (3, 5),
     "decimals": 2,
     "near_thr": 0.8,
     "disagree_thr": 2.0,
     "stuck_run": 5,
     "min_window_std": 0.02,
     "std_window": 30,
+    "span_tol": 0.02,
 }
 INT_KEYS = ("m", "decimals", "stuck_run", "std_window")
+FLOAT_KEYS = ("near_thr", "disagree_thr", "min_window_std", "span_tol")
 EXACT_SCORE = 2.0
 STUCK_SCORE = 2.0
 NO_DISAGREE_CAP = 0.99
@@ -58,10 +72,13 @@ def merge_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
             merged[key] = value
     for key in INT_KEYS:
         merged[key] = int(merged[key])
-    for key in ("near_thr", "disagree_thr", "min_window_std"):
+    merged["m_scales"] = tuple(sorted({int(s) for s in merged["m_scales"]} - {merged["m"]}))
+    for key in FLOAT_KEYS:
         merged[key] = float(merged[key])
     if merged["m"] < 2:
         raise ValueError("replay.m must be at least 2")
+    if any(s < 2 for s in merged["m_scales"]):
+        raise ValueError("replay.m_scales entries must be at least 2")
     if merged["stuck_run"] < 2:
         raise ValueError("replay.stuck_run must be at least 2")
     if not 0.0 < merged["near_thr"] <= 1.0:
@@ -70,6 +87,8 @@ def merge_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError("replay.disagree_thr must be positive")
     if merged["std_window"] < 3:
         raise ValueError("replay.std_window must be at least 3")
+    if merged["span_tol"] < 0:
+        raise ValueError("replay.span_tol must be non-negative")
     return merged
 
 
@@ -175,61 +194,140 @@ def rolling_disagreement(z: np.ndarray, m: int) -> np.ndarray:
 
 # ------------------------------------------------------------------ detector
 
-def detect(target: pd.Series, z: pd.Series | None = None, params: Mapping[str, Any] | None = None) -> pd.DataFrame:
-    """Contract C4: DataFrame[score, alarm, exact, stuck] on target.index.
+# ------------------------------------------------------------------ scales and spans
 
-    attrs: est_start (first day of the matched window or stuck run at the first alarm),
-    source_start (start of the copied window, None for stuck), match ("exact"/"near"/
-    "stuck"/None), first_alarm.
-    """
-    p = merge_params(params)
-    m = p["m"]
-    index = target.index
-    x = target.to_numpy(dtype=float)
+def _scale_scores(x: np.ndarray, z: np.ndarray | None, m: int, p: Mapping[str, Any],
+                  local_std: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(score, exact, exact source start, near source start) for one window length m."""
     n = len(x)
-
     windows, valid, wstd = window_stats(x, m)
     eligible = valid & (np.nan_to_num(wstd, nan=0.0) >= p["min_window_std"])
     exact, exact_src = exact_matches(x, m, p["decimals"], eligible)
-    dist, near_src_w = nearest_earlier(windows, eligible, m)
-
-    local_std = target.rolling(p["std_window"], min_periods=10).std().to_numpy()
-    near = np.zeros(n)
+    disagree = rolling_disagreement(z, m) if z is not None else np.zeros(n)
+    if m != p["m"]:
+        # a short window repeats naturally, so only an exact copy that the context
+        # contradicts counts; this `exact` also drives the fusion's forced flag
+        exact = exact & (disagree > p["disagree_thr"])
+    score = np.where(exact, EXACT_SCORE, 0.0)
     near_src = np.full(n, -1, dtype=int)
-    if len(windows):
+    if m == p["m"] and len(windows):
+        dist, src = nearest_earlier(windows, eligible, m)
         days = np.arange(m - 1, n)
         k = days - m + 1
         ls = local_std[days]
         with np.errstate(divide="ignore", invalid="ignore"):
             values = np.clip(1.0 - dist[k] / (math.sqrt(m) * ls), 0.0, 1.0)
         ok = eligible[k] & np.isfinite(dist[k]) & (ls > 0)
+        near = np.zeros(n)
         near[days[ok]] = values[ok]
-        near_src[days[ok]] = near_src_w[k][ok]
+        near_src[days[ok]] = src[k][ok]
+        s_near = near / p["near_thr"] * np.minimum(disagree / p["disagree_thr"], 1.0)
+        s_near = np.where(disagree > p["disagree_thr"], s_near, np.minimum(s_near, NO_DISAGREE_CAP))
+        score = np.maximum(score, s_near)
+    return score, exact, exact_src, near_src
 
-    if z is not None:
-        disagree = rolling_disagreement(z.reindex(index).to_numpy(dtype=float), m)
-    else:
-        disagree = np.zeros(n)
-    s_near = near / p["near_thr"] * np.minimum(disagree / p["disagree_thr"], 1.0)
-    s_near = np.where(disagree > p["disagree_thr"], s_near, np.minimum(s_near, NO_DISAGREE_CAP))
+
+def _close(a: float, b: float, decimals: int, tol: float) -> bool:
+    """Equal after rounding, or within a relative tolerance of the source value."""
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return False
+    if np.rint(a * 10.0 ** decimals) == np.rint(b * 10.0 ** decimals):
+        return True
+    return abs(a - b) <= tol * max(abs(b), 1.0)
+
+
+def _extend_span(x: np.ndarray, a: int, est_pos: int, src_pos: int, decimals: int, tol: float) -> int:
+    """Last day of the copied stretch: target keeps equalling the source at the same offset.
+
+    Stops at a mismatch, a NaN, or where the source would run into the copy itself.
+    """
+    offset = est_pos - src_pos
+    last = a
+    while last + 1 < len(x):
+        nxt, src = last + 1, last + 1 - offset
+        if src < 0 or src >= est_pos or not _close(x[nxt], x[src], decimals, tol):
+            break
+        last = nxt
+    return last
+
+
+def _stuck_end(x: np.ndarray, a: int, decimals: int) -> int:
+    """Last day of the run of identical (rounded) values at position a."""
+    q = np.rint(np.asarray(x, dtype=float) * 10.0 ** decimals)
+    last = a
+    while last + 1 < len(q) and q[last + 1] == q[a]:
+        last += 1
+    return last
+
+
+# ------------------------------------------------------------------ detector
+
+def detect(target: pd.Series, z: pd.Series | None = None, params: Mapping[str, Any] | None = None) -> pd.DataFrame:
+    """Contract C4: DataFrame[score, alarm, exact, stuck, m_matched] on target.index.
+
+    attrs: est_start (first day of the matched window or stuck run at the first alarm),
+    source_start (start of the copied window, None for stuck), source_end and copy_end
+    (end of the copied stretch), span_days, match ("exact"/"near"/"stuck"/None),
+    match_m (window length that matched), first_alarm.
+    """
+    p = merge_params(params)
+    index = target.index
+    x = target.to_numpy(dtype=float)
+    n = len(x)
+    zz = None if z is None else z.reindex(index).to_numpy(dtype=float)
+    local_std = target.rolling(p["std_window"], min_periods=10).std().to_numpy()
+
+    score = np.zeros(n)
+    m_matched = np.zeros(n, dtype=int)
+    exact = np.zeros(n, dtype=bool)
+    exact_src = np.full(n, -1, dtype=int)
+    near_src = np.full(n, -1, dtype=int)
+
+    # longest window first: on a tie the longer, better-evidenced scale wins
+    for m in sorted({p["m"], *p["m_scales"]}, reverse=True):
+        s, e, e_src, n_src = _scale_scores(x, zz, m, p, local_std)
+        exact |= e
+        better = s > score
+        if better.any():
+            score[better] = s[better]
+            m_matched[better] = m
+            exact_src[better] = e_src[better]
+            near_src[better] = n_src[better]
 
     stuck, run_start = stuck_runs(x, p["decimals"], p["stuck_run"])
-    score = np.maximum.reduce([np.where(exact, EXACT_SCORE, 0.0), s_near, np.where(stuck, STUCK_SCORE, 0.0)])
+    score = np.maximum(score, np.where(stuck, STUCK_SCORE, 0.0))
     score[np.isnan(x)] = 0.0
     alarm = score >= 1.0
-    out = pd.DataFrame({"score": score, "alarm": alarm, "exact": exact, "stuck": stuck}, index=index)
+    out = pd.DataFrame({"score": score, "alarm": alarm, "exact": exact, "stuck": stuck,
+                        "m_matched": m_matched}, index=index)
 
-    est_start = source_start = match = first_alarm = None
+    est_start = source_start = source_end = copy_end = None
+    match = first_alarm = match_m = span_days = None
     hits = np.flatnonzero(alarm)
     if hits.size:
         a = int(hits[0])
         first_alarm = index[a]
         if exact[a]:
-            match, est_start, source_start = "exact", index[a - m + 1], index[exact_src[a]]
+            match, match_m = "exact", int(m_matched[a]) or p["m"]
+            est_pos, src_pos = a - match_m + 1, int(exact_src[a])
         elif stuck[a]:
-            match, est_start = "stuck", index[run_start[a]]
+            match, est_pos, src_pos = "stuck", int(run_start[a]), None
         else:
-            match, est_start = "near", index[a - m + 1]
-            source_start = index[near_src[a]] if near_src[a] >= 0 else None
-    out.attrs.update(est_start=est_start, source_start=source_start, match=match, first_alarm=first_alarm)
+            match, match_m = "near", int(m_matched[a]) or p["m"]
+            est_pos = a - match_m + 1
+            src_pos = int(near_src[a]) if near_src[a] >= 0 else None
+        est_start = index[max(est_pos, 0)]
+        if match == "stuck":
+            last = _stuck_end(x, a, p["decimals"])
+            copy_end = index[last]
+            span_days = int(last - est_pos + 1)
+        elif src_pos is not None and src_pos >= 0:
+            source_start = index[src_pos]
+            last = _extend_span(x, a, est_pos, src_pos, p["decimals"], p["span_tol"])
+            copy_end = index[last]
+            source_end = index[src_pos + (last - est_pos)]
+            span_days = int(last - est_pos + 1)
+    out.attrs.update(est_start=est_start, source_start=source_start, source_end=source_end,
+                     copy_end=copy_end, span_days=span_days, match=match, match_m=match_m,
+                     first_alarm=first_alarm)
     return out

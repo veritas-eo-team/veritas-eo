@@ -82,3 +82,30 @@ the ceiling is exact. A real pyranometer (2-5% calibration tolerance) needs a lo
 
 tolerance, which would widen the upward envelope to roughly that size.
 
+
+## 3. Clear-sky tolerance sensitivity (sensor class)
+
+5 test sites, 180 days, largest constant upward bias that stays hidden. `GRIDDED` is the
+shipped default (NASA POWER never exceeds clear-sky); `CIMC_A` and `CIMC_B` impose a 2% and
+5% floor on the clear-sky tolerance through `consistency.sensor_class`, standing in for a
+real pyranometer's calibration tolerance.
+
+`python -m src.eval.red_team --sensor-classes GRIDDED CIMC_A CIMC_B`
+
+| Site | GRIDDED (tol 0%) | CIMC_A (tol 2%) | CIMC_B (tol 5%) |
+|---|---|---|---|
+| Kairouan | 0.0% | 1.8% | 1.8% |
+| Alice Springs | 0.0% | 1.6% | 1.6% |
+| Pergamino | 0.0% | 2.0% | 5.1% |
+| Lyon | 0.2% | 2.1% | 5.3% |
+| Abidjan | 2.3% | 4.3% | 6.4% |
+| Median | 0.0% | 2.0% | 5.1% |
+
+Median bias-days over the 180 days: 0.0 / 3.5 / 9.1. The envelope tracks the tolerance floor
+rather than the statistical detectors: CIMC_A opens about two points and CIMC_B about five.
+At Kairouan and Alice Springs the detectors bite first, so the looser floor moves nothing,
+and Abidjan was already at 2.3% from cloud cover alone.
+
+The caveat above is therefore measured, not assumed: a deployment on a sensor with a 5%
+calibration tolerance lets a constant upward lie of about 5% run for six months. That is why
+`sensor_class` is a floor and not a tuning hint.

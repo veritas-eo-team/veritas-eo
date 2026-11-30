@@ -94,9 +94,11 @@ def _replay_starts(r_out: pd.DataFrame, target: pd.Series, rp: Mapping[str, Any]
     index = target.index
     _, run_start = replay.stuck_runs(target.to_numpy(dtype=float), rp["decimals"], rp["stuck_run"])
     stuck = r_out["stuck"].to_numpy()
+    m_by_day = r_out["m_matched"].to_numpy()
     values: list[Any] = [pd.NaT] * len(index)
     for i in np.flatnonzero(r_out["alarm"].to_numpy()):
-        values[i] = index[run_start[i]] if stuck[i] else index[max(0, i - rp["m"] + 1)]
+        m = int(m_by_day[i]) or int(rp["m"])  # the window length that matched on that day
+        values[i] = index[run_start[i]] if stuck[i] else index[max(0, i - m + 1)]
     return pd.Series(pd.DatetimeIndex(values), index=index)
 
 

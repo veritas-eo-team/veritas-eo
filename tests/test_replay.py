@@ -33,10 +33,12 @@ def shifted_replay(target: pd.Series):
 
 def test_output_contract(target):
     out = replay.detect(target, clean_z(target.index))
-    assert list(out.columns) == ["score", "alarm", "exact", "stuck"]
+    assert list(out.columns) == ["score", "alarm", "exact", "stuck", "m_matched"]
     assert out.index.equals(target.index)
     for col in ("alarm", "exact", "stuck"):
         assert out[col].dtype == bool
+    assert np.issubdtype(out["m_matched"].dtype, np.integer)
+    assert (out.loc[~out["alarm"], "m_matched"] >= 0).all()
     assert (out["score"] >= 0).all()
     assert (out["alarm"] == (out["score"] >= 1.0)).all()
 
@@ -67,6 +69,32 @@ def test_noisy_copy_without_disagreement_does_not_alarm(target):
     attacked, labels = inject(target, "replay", start=START, noise=0.01, seed=3)
     out = replay.detect(attacked, clean_z(target.index, 1))
     assert not out.loc[labels["start"]: labels["end"], "alarm"].any()
+
+
+def test_three_day_copy_is_caught_when_the_context_disagrees(target):
+    attacked, labels = inject(target, "replay", start=START, duration=3, seed=4)
+    z = clean_z(target.index, 2)
+    z[(target.index >= labels["start"]) & (target.index <= labels["end"])] = 3.0
+    out = replay.detect(attacked, z)
+    assert not out.loc[: labels["start"] - DAY, "alarm"].any()
+    assert out.loc[labels["end"], "alarm"]
+    assert out.attrs["match"] == "exact" and out.attrs["match_m"] == 3
+    assert out.attrs["est_start"] == labels["start"]
+    assert out.attrs["source_start"] == labels["source_start"]
+
+
+def test_three_day_copy_without_disagreement_is_not_alarmed(target):
+    attacked, labels = inject(target, "replay", start=START, duration=3, seed=4)
+    out = replay.detect(attacked, clean_z(target.index, 1))
+    assert not out.loc[labels["start"]: labels["end"] + 3 * DAY, "alarm"].any()
+
+
+def test_span_extends_to_the_end_of_the_copied_stretch(target):
+    attacked, labels = inject(target, "replay", start=START, duration=14, seed=5)
+    out = replay.detect(attacked, clean_z(target.index))
+    assert out.attrs["span_days"] == 14
+    assert out.attrs["copy_end"] == labels["end"]
+    assert out.attrs["source_end"] == labels["source_start"] + 13 * DAY
 
 
 def test_clean_synthetic_has_no_replay_alarms(target):
@@ -134,7 +162,12 @@ def _timed(fn) -> float:
 def test_params():
     p = replay.merge_params({"m": None, "near_thr": 0.9})
     assert p["m"] == 7 and p["near_thr"] == 0.9
+    assert p["m_scales"] == (3, 5) and p["span_tol"] == 0.02
     with pytest.raises(ValueError):
         replay.merge_params({"m": 1})
+    with pytest.raises(ValueError):
+        replay.merge_params({"m_scales": [1]})
+    assert replay.merge_params({"m_scales": [7, 5, 3, 3]})["m_scales"] == (3, 5)
+    assert replay.merge_params({"m_scales": []})["m_scales"] == ()
     with pytest.raises(ValueError):
         replay.merge_params({"near_thr": 1.5})

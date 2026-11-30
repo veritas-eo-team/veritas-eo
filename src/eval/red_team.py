@@ -7,16 +7,22 @@ oracle: every candidate attack is run through the real pipeline before it is cho
    undetected (no verify/quarantine) for each horizon, found by bisection.
 2. Greedy adaptive attacker: week by week, the largest bias that keeps the whole run
    alarm-free up to the end of that week; earlier weeks stay fixed.
+3. Optional clear-sky tolerance sweep (--sensor-classes): the upward envelope at the
+   longest horizon for each sensor class, i.e. how much a looser calibration tolerance
+   lets an inflating attacker hide. Every bias percentage is reported with bias-days,
+   the integral of |bias| dt before the alarm.
 
 Each site uses the first start date whose clean run has no alarm in the window, so
 natural false alarms are never counted as "detecting" the attacker.
 
-python -m src.eval.red_team [--quick] [--down]
-Writes results/red_team/{envelope.csv, greedy.csv, envelope.png, greedy_paths.png, summary.md}.
+python -m src.eval.red_team [--quick] [--down] [--sensor-classes GRIDDED CIMC_A CIMC_B]
+Writes results/red_team/{envelope.csv, greedy.csv, tolerance_sensitivity.csv,
+envelope.png, greedy_paths.png, summary.md}.
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import time
 from typing import Any, Mapping, Sequence
 
@@ -24,6 +30,8 @@ import numpy as np
 import pandas as pd
 
 from src.common import PATHS, get_logger, load_config
+from src.detect.consistency import SENSOR_CLASSES
+from src.eval.metrics import bias_days
 from src.pipeline import ALARM_ACTIONS, run_pipeline
 
 log = get_logger(__name__)
@@ -80,6 +88,13 @@ def clean_oracle(frame: pd.DataFrame, model: Any, cfg: Mapping[str, Any], horizo
         if oracle.first_alarm(1.0) is None:
             return oracle
     return None
+
+
+def config_for_sensor_class(cfg: Mapping[str, Any], sensor_class: str) -> dict[str, Any]:
+    """Copy of `cfg` with consistency.sensor_class set (its tolerance floor follows)."""
+    out = copy.deepcopy(dict(cfg))
+    out.setdefault("consistency", {})["sensor_class"] = str(sensor_class).upper()
+    return out
 
 
 def max_undetected(oracle: Oracle, horizon: int, sign: int = 1, cache: dict | None = None,
@@ -173,12 +188,20 @@ def plot_greedy(paths: Mapping[str, np.ndarray], path) -> None:
     plt.close(fig)
 
 
+def _cell(value: Any, column: str) -> str:
+    if isinstance(value, float):
+        if column.endswith(("bias", "_mean", "_max", "_final")) and abs(value) <= 1:
+            return f"{value:.1%}"
+        if column == "bias_days":
+            return f"{value:.2f}"
+    return str(value)
+
+
 def md(df: pd.DataFrame) -> str:
     cols = list(df.columns)
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for row in df.itertuples(index=False):
-        lines.append("| " + " | ".join(f"{v:.1%}" if isinstance(v, float) and abs(v) <= 1 and c.endswith(("bias", "_mean", "_max", "_final")) else str(v)
-                                        for v, c in zip(row, cols)) + " |")
+        lines.append("| " + " | ".join(_cell(v, c) for v, c in zip(row, cols)) + " |")
     return "\n".join(lines)
 
 
@@ -193,6 +216,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--locations", nargs="*", help="default: the test locations")
     ap.add_argument("--down", action="store_true", help="also run the greedy attacker downward")
     ap.add_argument("--quick", action="store_true", help="two sites, horizons 30 and 90")
+    ap.add_argument("--sensor-classes", nargs="*", choices=list(SENSOR_CLASSES), metavar="CLASS",
+                    help="also sweep the clear-sky tolerance floor (e.g. GRIDDED CIMC_A CIMC_B)")
     a = ap.parse_args(argv)
 
     model = ContextModel.load()
@@ -203,7 +228,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     longest = max(horizons)
     t0 = time.perf_counter()
 
-    env_rows, greedy_rows, paths = [], [], {}
+    env_rows, greedy_rows, sense_rows, paths = [], [], [], {}
     for site in sites:
         frame = load(site, cfg)
         oracle = clean_oracle(frame, model, cfg, longest)
@@ -213,8 +238,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         for sign, name in ((1, "up"), (-1, "down")):
             cache: dict = {}
             for h in horizons:
+                size = max_undetected(oracle, h, sign, cache)
                 env_rows.append({"site": site, "start": oracle.start.date(), "direction": name,
-                                 "horizon_days": h, "max_hidden_bias": max_undetected(oracle, h, sign, cache)})
+                                 "horizon_days": h, "max_hidden_bias": size,
+                                 "bias_days": float(size * h)})
         for sign, name in ((1, "up"), (-1, "down")) if a.down else ((1, "up"),):
             bias, caught = greedy_attack(oracle, longest, sign)
             key = site if name == "up" else f"{site} (down)"
@@ -223,15 +250,29 @@ def main(argv: Sequence[str] | None = None) -> int:
                                 "bias_mean": float(np.mean(np.abs(bias))),
                                 "bias_max": float(np.max(np.abs(bias))),
                                 "bias_final": float(abs(bias[-1])),
+                                "bias_days": bias_days(bias, caught),
                                 "caught_day": "never" if caught is None else caught})
+        if a.sensor_classes:
+            for cls in a.sensor_classes:
+                o = clean_oracle(frame, model, config_for_sensor_class(cfg, cls), longest)
+                if o is None:
+                    print(f"{site} [{cls}]: every candidate start has a natural false alarm; skipped")
+                    continue
+                size = max_undetected(o, longest, 1, {})
+                sense_rows.append({"site": site, "sensor_class": cls,
+                                   "clearsky_tol": SENSOR_CLASSES[cls], "horizon_days": longest,
+                                   "max_hidden_bias": size, "bias_days": float(size * longest)})
         print(f"{site}: done ({oracle.runs} detector runs, start {oracle.start.date()})")
 
     env = pd.DataFrame(env_rows)
     greedy = pd.DataFrame(greedy_rows)
     out = PATHS["results"] / "red_team"
     out.mkdir(parents=True, exist_ok=True)
+    sense = pd.DataFrame(sense_rows)
     env.to_csv(out / "envelope.csv", index=False)
     greedy.to_csv(out / "greedy.csv", index=False)
+    if not sense.empty:
+        sense.to_csv(out / "tolerance_sensitivity.csv", index=False)
     if not env.empty:
         plot_envelope(env, out / "envelope.png")
     if paths:
@@ -248,12 +289,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     if len(up):
         lines += [f"Median across sites: a constant upward lie must stay below {up.median():.1%} "
                   f"to remain hidden for {longest} days (range {up.min():.1%} - {up.max():.1%}).", ""]
+    if not sense.empty:
+        spivot = sense.pivot_table(index="site", columns="sensor_class", values="max_hidden_bias")
+        spivot = spivot[[c for c in SENSOR_CLASSES if c in spivot.columns]]
+        lines += [f"## Clear-sky tolerance sensitivity: largest upward bias hidden for {longest} days", "",
+                  "Each column is a sensor class and the tolerance floor it imposes.", "",
+                  "| site | " + " | ".join(f"{c} (tol {SENSOR_CLASSES[c]:.0%})" for c in spivot.columns) + " |",
+                  "|---|" + "---|" * len(spivot.columns)]
+        for site, row in spivot.iterrows():
+            lines.append(f"| {site} | " + " | ".join(f"{v:.1%}" for v in row) + " |")
+        med = sense.groupby("sensor_class")["max_hidden_bias"].median().reindex(spivot.columns)
+        lines += ["", "Median across sites: " + ", ".join(
+            f"{c} {v:.1%} ({float(v) * longest:.2f} bias-days over {longest} days)" for c, v in med.items()), ""]
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")
 
     print()
     print(pivot.to_string(index=False, float_format=lambda v: f"{v:.1%}"))
     print()
     print(greedy.to_string(index=False, float_format=lambda v: f"{v:.1%}"))
+    if not sense.empty:
+        print()
+        print(f"upward envelope by sensor class ({longest} days):")
+        print(sense.pivot_table(index="site", columns="sensor_class",
+                                values="max_hidden_bias").to_string(float_format=lambda v: f"{v:.1%}"))
     print(f"\ndone in {time.perf_counter() - t0:.0f} s; wrote results/red_team/")
     return 0
 

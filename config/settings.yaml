@@ -53,14 +53,21 @@ drift:
   t_thr: 4.0          # placeholder: slope t-statistic threshold
 
 replay:
-  m: 7                # window length in days
+  m: 7                # window length in days (near copies and the long exact match)
+  m_scales: [3, 5]    # extra exact-match lengths, so a 3-day replay is still a replay;
+                      # each one only alarms when the context disagrees
   decimals: 2         # rounding before exact matching (POWER reports 2 decimals)
   near_thr: 0.9       # placeholder: near-copy similarity threshold
   disagree_thr: 2.0   # placeholder: rolling mean |z| needed to count a near copy
   stuck_run: 5        # identical values in a row that count as stuck
+  span_tol: 0.02      # relative tolerance when extending a copy to its end
   min_window_std: 0.05  # placeholder: skip near-constant windows (target units)
 
 consistency:
+  # measurement chain; sets a floor on clearsky_tol
+  # GRIDDED 0.0 (NASA POWER never exceeds clear-sky)
+  # CIMC_A 0.02, CIMC_B 0.05 (pyranometer calibration tolerance)
+  sensor_class: GRIDDED
   clearsky_tol: 0.03
   cloud_thr: 0.7
   clearness_thr: 0.8

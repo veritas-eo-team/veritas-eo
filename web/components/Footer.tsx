@@ -10,6 +10,7 @@ export default function Footer() {
             A weather-data trust monitor for a daily solar-radiation series. Built on NASA POWER and
             Sentinel-2, runs on one laptop.
           </p>
+          <p className="eyebrow mt-6">Team QUEEN · IEEE ISSATM SB</p>
         </div>
         <div className="md:col-span-3">
           <p className="eyebrow mb-4">Console</p>

@@ -14,6 +14,12 @@ under_clearsky (mirror check, off unless `mirror` is true): downward bias on cle
                 days from ref_span to ref_lag days ago, so it is causal). The mean
                 relative deviation over the last under_n clear days drives the score.
 
+sensor_class names the measurement chain and sets a floor on clearsky_tol: GRIDDED 0.0
+(NASA POWER, which never exceeds clear-sky), CIMC_A 0.02 and CIMC_B 0.05 (a real
+pyranometer's calibration tolerance). The effective tolerance is
+max(clearsky_tol, floor), so a tuned value below the class floor is raised to it and
+the gap it hides is honest rather than a tuned convenience.
+
 score = max(over-clear-sky days in the last `window` days / min_violations,
             cloud conflicts in the last `window` days / cloud_min_violations,
             -mean deviation over the last under_n clear days / under_tol)
@@ -34,7 +40,10 @@ from src.common import get_logger, load_config
 log = get_logger(__name__)
 
 CLRSKY_COL = "ctx_CLRSKY_SFC_SW_DWN"
+# floor on clearsky_tol by measurement chain (fraction of clear-sky)
+SENSOR_CLASSES: dict[str, float] = {"GRIDDED": 0.0, "CIMC_A": 0.02, "CIMC_B": 0.05}
 DEFAULTS: dict[str, Any] = {
+    "sensor_class": "GRIDDED",
     "clearsky_tol": 0.03,
     "cloud_thr": 0.7,
     "clearness_thr": 0.8,
@@ -86,6 +95,11 @@ def merge_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError("consistency.ref_span must be greater than ref_lag (and ref_lag >= 0)")
     if merged["clearsky_tol"] < 0:
         raise ValueError("consistency.clearsky_tol must be >= 0")
+    merged["sensor_class"] = str(merged["sensor_class"]).strip().upper()
+    if merged["sensor_class"] not in SENSOR_CLASSES:
+        raise ValueError(f"consistency.sensor_class must be one of {', '.join(SENSOR_CLASSES)}")
+    merged["clearsky_floor"] = SENSOR_CLASSES[merged["sensor_class"]]
+    merged["clearsky_tol"] = max(merged["clearsky_tol"], merged["clearsky_floor"])
     if not 0.0 < merged["cloud_thr"] <= 1.0:
         raise ValueError("consistency.cloud_thr must be in (0, 1]")
     if not 0.0 <= merged["clear_cloud_thr"] < merged["cloud_thr"]:

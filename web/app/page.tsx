@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+import LogoStrip from "@/components/LogoStrip";
 import PipelineRail from "@/components/PipelineRail";
 import Reveal from "@/components/Reveal";
 import { getMeta } from "@/lib/api";
@@ -65,6 +66,8 @@ export default function Overview() {
 
   return (
     <>
+      <LogoStrip />
+
       {/* ---------------------------------------------------------- hero */}
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 grid-lines opacity-70" aria-hidden="true" />

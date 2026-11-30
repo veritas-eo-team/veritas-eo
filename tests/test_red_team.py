@@ -35,6 +35,13 @@ def test_envelope_is_between_zero_and_twelve_percent(oracle):
     assert 0.0 <= size < 0.12
 
 
+def test_config_for_sensor_class_copies_the_config():
+    cfg = {"consistency": {"sensor_class": "GRIDDED", "clearsky_tol": 0.0}, "test_year": 2024}
+    out = RT.config_for_sensor_class(cfg, "cimc_b")
+    assert out["consistency"]["sensor_class"] == "CIMC_B"
+    assert cfg["consistency"]["sensor_class"] == "GRIDDED" and out["test_year"] == 2024
+
+
 def test_greedy_bias_stays_hidden(oracle):
     bias, caught = RT.greedy_attack(oracle, 14, steps=4)
     assert len(bias) == 14 and caught is None

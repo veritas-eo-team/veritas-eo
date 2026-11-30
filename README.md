@@ -175,7 +175,7 @@ python -m src.eval.tune                        # thresholds -> config/tuned.yaml
 python -m src.eval.run_benchmark --sweep       # benchmark -> results/
 python -m src.pipeline --location kairouan --attack step --size 0.12 --seed 1
 python -m src.trust.gateway --demo             # signed sensor + gateway attack cases
-pytest                                         # 318 offline tests
+pytest                                         # 327 offline tests
 ```
 
 **Sentinel-2 credentials (optional).** Create a free Copernicus Data Space account and an OAuth client (Sentinel Hub dashboard, User settings → OAuth clients), then set them for the current terminal only:
@@ -255,7 +255,7 @@ results/         benchmark outputs
 - **A patient upward lie survives.** A bias kept under the drift threshold never accumulates into a violation: the largest constant upward bias that stays hidden for 180 days is 0.5% at the median of the 8 newer sites (range 0.0–5.3%), and a week-by-week greedy attacker holds a 15.8% mean bias at guangzhou for 180 days without an alarm. Only helsinki was caught, on day 105.
 - **Short replays.** 3-day replays are shorter than the matching window and are caught 28% of the time.
 - **Replay per-day precision is low** (0.58): an alarm persists for a few days after the copied week ends.
-- **Gridded data as the sensor.** NASA POWER plays the role of the in-situ stream; on a real ground station the context model would be less accurate and the clear-sky check would need a tolerance.
+- **Gridded data as the sensor.** NASA POWER plays the role of the in-situ stream; on a real ground station the context model would be less accurate and the clear-sky check would need a tolerance. `consistency.sensor_class` sets that tolerance as a floor (2% or 5% for a pyranometer calibration class) rather than a tuning choice; the measured envelope is in [`docs/experiments/red_team.md`](docs/experiments/red_team.md).
 
 ---
 

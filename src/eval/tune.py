@@ -6,8 +6,9 @@ python -m src.eval.tune [--quick] [--seeds N]
 2. Out-of-fold context-model predictions (ContextModel.oof_predict, GroupKFold by
    location), calibrated per site with calibrate_site; only years before test_year.
 3. phi = pooled lag-1 autocorrelation of the calibrated z after the reference year.
-4. consistency.clearsky_tol = smallest tolerance broken on <= 0.2% of clean days; the
-   natural Sentinel-2 cloud-conflict rate is measured and recorded.
+4. consistency.clearsky_tol = smallest tolerance broken on <= 0.2% of clean days, raised
+   to the floor of consistency.sensor_class when that is larger; the natural Sentinel-2
+   cloud-conflict rate is measured and recorded.
 5. k = half the prewhitened z-shift of a 12% step. Grid search of step h, drift L and
    t_thr, replay near_thr, and the clear-sky and cloud min_violations: each detector gets
    a share of a 1-per-location-year false-alarm budget (clean out-of-fold years) and keeps
@@ -186,6 +187,13 @@ def _replay_components(s: TuneSeries, p: Mapping[str, Any]) -> dict[str, np.ndar
     windows, valid, wstd = replay.window_stats(x, m)
     eligible = valid & (np.nan_to_num(wstd, nan=0.0) >= p["min_window_std"])
     exact, _ = replay.exact_matches(x, m, p["decimals"], eligible)
+    z = s.z.to_numpy(dtype=float)
+    short: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    for ms in p.get("m_scales") or ():
+        _, valid_s, wstd_s = replay.window_stats(x, int(ms))
+        eligible_s = valid_s & (np.nan_to_num(wstd_s, nan=0.0) >= p["min_window_std"])
+        exact_s, _ = replay.exact_matches(x, int(ms), p["decimals"], eligible_s)
+        short[int(ms)] = (exact_s, replay.rolling_disagreement(z, int(ms)))
     dist, _ = replay.nearest_earlier(windows, eligible, m)
     local_std = target.rolling(p["std_window"], min_periods=10).std().to_numpy()
     near = np.zeros(n)
@@ -199,14 +207,22 @@ def _replay_components(s: TuneSeries, p: Mapping[str, Any]) -> dict[str, np.ndar
         near[days[ok]] = values[ok]
     stuck, _ = replay.stuck_runs(x, p["decimals"], p["stuck_run"])
     return {"near": near, "disagree": replay.rolling_disagreement(s.z.to_numpy(dtype=float), m),
-            "exact": exact, "stuck": stuck, "nan": np.isnan(x)}
+            "exact": exact, "short": short, "stuck": stuck, "nan": np.isnan(x)}
+
+
+def _replay_exact(c: Mapping[str, Any], disagree_thr: float) -> np.ndarray:
+    """Exact copies the detector stands behind: the tuned window plus gated short ones."""
+    exact = c["exact"].copy()
+    for short_exact, short_disagree in c["short"].values():
+        exact |= short_exact & (short_disagree > disagree_thr)
+    return exact
 
 
 def _replay_score(c: Mapping[str, np.ndarray], near_thr: float, disagree_thr: float) -> np.ndarray:
     s_near = c["near"] / near_thr * np.minimum(c["disagree"] / disagree_thr, 1.0)
     s_near = np.where(c["disagree"] > disagree_thr, s_near, np.minimum(s_near, replay.NO_DISAGREE_CAP))
-    score = np.maximum.reduce([np.where(c["exact"], replay.EXACT_SCORE, 0.0), s_near,
-                               np.where(c["stuck"], replay.STUCK_SCORE, 0.0)])
+    score = np.maximum.reduce([np.where(_replay_exact(c, disagree_thr), replay.EXACT_SCORE, 0.0),
+                               s_near, np.where(c["stuck"], replay.STUCK_SCORE, 0.0)])
     score[c["nan"]] = 0.0
     return score
 
@@ -235,7 +251,8 @@ class _Cache:
         return self._drift[key]
 
     def replay_comp(self, i: int, p: Mapping[str, Any]) -> dict:
-        key = (i, p["m"], p["decimals"], p["min_window_std"], p["std_window"], p["stuck_run"])
+        key = (i, p["m"], tuple(p.get("m_scales") or ()), p["decimals"],
+               p["min_window_std"], p["std_window"], p["stuck_run"])
         if key not in self._replay:
             self._replay[key] = _replay_components(self.series[i], p)
         return self._replay[key]
@@ -316,7 +333,7 @@ def system_eval(cache: _Cache, P: Mapping[str, Mapping[str, Any]], cfg: Mapping[
         comp = cache.replay_comp(i, P["replay"])
         det = pd.DataFrame({"step_score": s_step[i], "drift_score": s_drift[i],
                             "replay_score": s_rep[i], "consistency_score": s_cons[i]}, index=s.df.index)
-        forced = comp["exact"] | comp["stuck"]
+        forced = _replay_exact(comp, P["replay"]["disagree_thr"]) | comp["stuck"]
         p_rules = rules_probability(det, slope)
         p = np.where(forced, np.maximum(p_rules, 0.99), p_rules)
         decided = decide(pd.DataFrame({"p_compromise": p, "forced": forced}, index=s.df.index), cfg)
@@ -435,6 +452,8 @@ def tune(frames: Sequence[pd.DataFrame], cfg: Mapping[str, Any], *, seeds: int =
     shift = math.log(1.12) / float(np.nanmedian(sigma))
     k = float(np.clip(0.5 * shift * (1.0 - phi) / math.sqrt(1.0 - phi * phi), 0.25, 1.5))
     tol = consistency.choose_clearsky_tol([s.df for s in clean], MAX_EXCEED_RATE)
+    floor = consistency.SENSOR_CLASSES[base["consistency"]["sensor_class"]]
+    tol = max(tol, floor)
     cloud = consistency.cloud_conflict_rate([s.df for s in clean], base["consistency"]["cloud_thr"],
                                             base["consistency"]["clearness_thr"])
     start = _with(_with(_with(base, "step", phi=phi, k=k), "drift", phi=phi), "consistency", clearsky_tol=tol)
@@ -488,7 +507,8 @@ def tune(frames: Sequence[pd.DataFrame], cfg: Mapping[str, Any], *, seeds: int =
         "step": {"phi": _f(phi), "k": _f(k), "h": _f(tuned["step"]["h"])},
         "drift": {"phi": _f(phi), "L": _f(tuned["drift"]["L"]), "t_thr": _f(tuned["drift"]["t_thr"])},
         "replay": {"near_thr": _f(tuned["replay"]["near_thr"])},
-        "consistency": {"clearsky_tol": _f(tol),
+        "consistency": {"sensor_class": base["consistency"]["sensor_class"],
+                        "clearsky_tol": _f(tol), "clearsky_floor": _f(floor),
                         "min_violations": int(tuned["consistency"]["min_violations"]),
                         "cloud_min_violations": int(tuned["consistency"]["cloud_min_violations"])},
         "fusion": {"shape_penalty": _f(shape["penalty"]), "shape_min_ramp": int(shape["min_ramp"]),

@@ -89,6 +89,13 @@ def test_fa_per_location_year():
     assert np.isnan(metrics.fa_per_location_year(1, 0))
 
 
+def test_bias_days_integrates_the_bias_before_the_alarm():
+    trace = np.array([0.01, -0.02, 0.03, 0.04])
+    assert metrics.bias_days(trace) == pytest.approx(0.10)
+    assert metrics.bias_days(trace, first_alarm=2) == pytest.approx(0.03)
+    assert metrics.bias_days(trace, first_alarm=0) == 0.0
+
+
 # ---------------------------------------------------------------- per-day and calibration
 
 def test_per_day_metrics():
@@ -96,6 +103,27 @@ def test_per_day_metrics():
     assert m["precision"] == 0.5 and m["recall"] == 0.5 and m["f1"] == 0.5
     assert m["roc_auc"] == pytest.approx(0.75)
     assert np.isnan(metrics.per_day_metrics([0, 0], [0.1, 0.2], [0, 1])["roc_auc"])
+
+
+def test_episode_metrics_one_episode_per_copy():
+    y = np.zeros(20, dtype=bool)
+    y[5:8] = True
+    alarm = np.zeros(20, dtype=bool)
+    alarm[5:12] = True                      # keeps alarming after the copy ends
+    ep = metrics.episode_metrics(y, alarm)
+    assert ep["alarm_episodes"] == 1.0 and ep["episode_precision"] == 1.0
+    assert ep["episodes_per_attack"] == 1.0
+
+
+def test_episode_metrics_flags_a_false_episode():
+    y = np.zeros(20, dtype=bool)
+    y[10:12] = True
+    alarm = np.zeros(20, dtype=bool)
+    alarm[2:4] = True
+    alarm[10] = True
+    ep = metrics.episode_metrics(y, alarm)
+    assert ep["alarm_episodes"] == 2.0 and ep["episode_precision"] == 0.5
+    assert np.isnan(metrics.episode_metrics(y, np.zeros(20, bool))["episode_precision"])
 
 
 def test_calibration():
@@ -154,7 +182,9 @@ def test_quick_benchmark_on_synthetic(model, tmp_path):
     train_frames = {"train0": make_synthetic_frame(location="train0", seed=0)}
     t0 = time.perf_counter()
     res = rb.run(CFG, model, test_frames, train_frames, n_seeds=1, sweep=True, quick=True, out_dir=tmp_path)
-    assert time.perf_counter() - t0 < 30
+    # Wall-clock smoke bound: generous enough for a slow laptop, still catches a
+    # ~10x regression in the sweep path.
+    assert time.perf_counter() - t0 < 120
     for path in res["paths"].values():
         assert path.exists() and path.stat().st_size > 0
     table = res["table"]

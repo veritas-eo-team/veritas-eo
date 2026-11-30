@@ -1,0 +1,136 @@
+# Open work: closing the known limitations
+
+Tracks the work behind each bullet in [README.md § Known limitations](../README.md#known-limitations).
+Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
+
+**Rules for this list.**
+
+- Thresholds, grids and any number that ends up in the README are produced on the MSI PC only.
+  Nothing here that retunes or derives data may run on the laptop: it appends to
+  `data/provenance/log.jsonl` and invalidates the README's `--expected-head` hash.
+- Every detector change invalidates `config/tuned.yaml` (currently stale versus the widened
+  grids in `src/eval/tune.py`) and therefore the benchmark tables, the four figures, the LORO
+  and red-team runs. Collect changes, then do **one** retune batch.
+- New detectors must hold the false-alarm budget (`fa_target_per_location_year: 1.0`) on clean
+  training frames before they can replace anything. Report the cost, do not hide it.
+- Do not hand-edit a reported number. If a fix moves a metric, the metric is regenerated.
+
+## 1. Now — code and tests, no new data, no MSI needed
+
+- [x] **Multi-scale replay matching.** `replay.m_scales` (`[3, 5]` in `config/settings.yaml`)
+      adds exact matching at short window lengths; the near-copy profile stays at `m`, since
+      near-similarity over three days is dominated by natural repeats. A short-scale exact copy
+      only counts when the context disagrees (rolling mean |z| over that window >
+      `disagree_thr`), and that gate is applied to the `exact` flag itself — the fusion forces
+      `p >= 0.99` on `replay_exact`, so an ungated flag would force alarms on ordinary
+      repeats. `detect()` now reports `m_matched` per day and the pipeline's period-start
+      estimate uses the scale that actually matched. `src/eval/tune.py` computes the same
+      gated set (`_replay_exact`), so the tuned `near_thr` is calibrated against the detector
+      that runs in production.
+      *Checked here:* 8 sites (tozeur, riyadh, paris, manaus, helsinki, abidjan, guangzhou,
+      alice_springs), clean 2024 → 0 alarm episodes, identical to `m_scales: []`; 3-day and
+      5-day noiseless copies on 6 sites → caught at most sites, `replay_score` 2.0 vs 0.6–0.8
+      before. 1%-noisy short copies are still missed: documented, not fixed.
+      *Still to do on the MSI:* re-measure the sweep's 3-day catch rate (was 28%) and the
+      false-alarm budget with the widened grids.
+
+- [x] **Copy-span attribution and episode precision.** `detect()` attrs now carry
+      `source_end`, `copy_end`, `span_days` and `match_m` beside `est_start`/`source_start`, by
+      extending the match forward while the target still equals the source shifted by the
+      matched offset (`span_tol`), stopping where source and copy would meet. A stuck run
+      reports its full length. `src/eval/metrics.py` gains `episode_metrics()` and the
+      benchmark table gains `alarm_episodes`, `episode_precision` and `episodes_per_attack`,
+      so "one alarm per copy" is measurable separately from per-day precision.
+      *Not carried into the C5 output:* `pipeline.C5_COLUMNS` is a checked contract, so the
+      span stays a detector attribute for now; exposing it to the console needs a deliberate
+      contract version.
+      *Still to do on the MSI:* regenerate the replay row and replace the 0.58 claim.
+
+- [x] **Sensor class as a config knob.** `consistency.sensor_class` (`GRIDDED` → floor 0.0,
+      `CIMC_A` → 0.02, `CIMC_B` → 0.05) sets a floor on `clearsky_tol`: the effective tolerance
+      is `max(clearsky_tol, floor)` and the floor is reported in the params, so a ground-station
+      deployment cannot quietly tune below its calibration tolerance. `src/eval/tune.py` raises
+      the chosen tolerance to the floor and records both values in `tuned.yaml`.
+      `src/eval/red_team.py` gains `--sensor-classes`, which sweeps the floor and writes
+      `results/red_team/tolerance_sensitivity.csv` plus a section in its `summary.md`.
+      *Measured here* (5 test sites, 180 days, constant upward bias, median across sites):
+      0.0% hidden at the GRIDDED floor (range 0.0–2.3%), 2.0% at CIMC_A (1.6–4.3%), 5.1% at
+      CIMC_B (1.6–6.4%) — equivalent to 0.0 / 3.5 / 9.1 bias-days. The envelope tracks the
+      tolerance, as the red-team caveat predicted; at kairouan and alice_springs the statistical
+      detectors bite first, so the floor moves nothing.
+      *Evidence replaced in* `docs/experiments/red_team.md` (§3).
+      *Still to do on the MSI:* rerun the sweep against the retuned thresholds.
+
+- [x] **Bias-day metric.** `metrics.bias_days()` integrates |bias| up to the first alarm (daily
+      samples), and the red-team envelope and greedy tables report it beside every bias
+      percentage, since that is the quantity an attacker optimises. Metric-only: no threshold
+      changes, no retune needed.
+
+## 2. Gated on the MSI retune
+
+- [ ] **Calibration hardening** (vs "Calibration uses the first year"). Replace the fixed
+      `eval.warmup_days: 365` fit with an expanding refit, add a change-point screen (CUSUM or
+      PELT) on calibration residuals that drops the pre-change segment and re-fits, and surface a
+      `calibration_contaminated` flag. Must not raise clean-data false alarms — that is the whole
+      cost of the change, so it needs the tune run.
+
+- [ ] **Heteroscedastic standardisation** (vs "Cloudy tropical sites are slow"). Let the context
+      model emit a per-day predicted std (cloud, RH, seasonality) instead of relying on the flat
+      `context_model.sigma_min: 0.02` floor, and feed detectors `e / sigma_t` so overcast days
+      stop diluting the CUSUM. Expect the abidjan latency figure to move; that is the point.
+
+- [ ] **Clear-day gated step test.** Run the step statistic on the clear-day subset only, reusing
+      `clear_days()` from `src/detect/consistency.py`. Smaller change than the above, larger SNR
+      gain per day used.
+
+- [ ] **Long-horizon bias check** (vs "A patient upward lie survives"). Pool the site against its
+      four `nb_*` neighbours and its own previous three years on an annual window, so a 0.5%
+      constant becomes a violation in roughly a year rather than never. New detector: needs
+      calibration and an adversarial re-run, not just a threshold.
+
+## 3. Deliberately not fixing
+
+- **Downward bias** ("Downward bias is harder"). `docs/experiments/mirror_check.md` is decisive:
+  neighbouring POWER cells disagree by 2.7–5.7% on clear days, so the best safe `under_tol` is
+  7.5%, and the step detector already catches 92% of −8% steps. `consistency.mirror` stays
+  `false`. Do not re-enable it hoping for a win. A real fix needs a second witness (high-cadence
+  satellite clearness, or a co-located reference instrument) — post-deadline. Meanwhile the code
+  stays in place, tested, as the documented negative result, and can be exposed as an optional
+  module in the console.
+
+- **"Signatures prove integrity, not honesty."** A scope boundary, not a defect. Strengthen the
+  wording (accountability vs detection) rather than the code. If one thing is added, it is a
+  monotonic per-source sequence number in `src/trust/provenance.py`, so a source cannot silently
+  re-sign history.
+
+- **"The context is assumed honest."** Stays out of scope, but demonstrate the boundary: one
+  coordinated-edit red-team case (target + `nb_*` + `ctx_*` shifted together) showing every
+  witness going quiet. One case, no new infrastructure. The architectural fix — a second
+  independent context provider — is post-deadline.
+
+## 4. Submission and housekeeping
+
+- [ ] MSI retune against the widened grids, then `python -m src.eval.run_benchmark --sweep`.
+- [ ] Regenerate `results/`, the README results table, the four figures, LORO and red-team runs
+      from that single session, and update the limitations wording for anything that moved.
+- [ ] Refresh `docs/experiments/*.md` where a number changes (at least `red_team.md`,
+      `mirror_check.md`, `context_model_variants.md`).
+- [ ] Report, slides and demo script — the MSI-independent parts (problem framing, architecture,
+      dataset provenance, the six console routes) can be drafted before the numbers land.
+- [ ] Uncommitted on `phase2`: the section 1 detector and metric changes
+      (`src/detect/{replay,consistency}.py`, `src/eval/{tune,metrics,red_team}.py`,
+      `src/pipeline.py`, `config/settings.yaml`, the matching tests), the console branding
+      (`web/app/page.tsx`, `web/components/{Footer,LogoStrip}.tsx`, `web/public/`), and this
+      file. Awaiting explicit permission; no attribution footer when it happens.
+
+## Already done (30 Nov 2026, laptop)
+
+- Sensor-class floor, its red-team sensitivity sweep and the bias-day metric (section 1);
+  `results/red_team/tolerance_sensitivity.csv` emitted.
+- Multi-scale replay, span attribution and episode precision (section 1).
+
+- 327/327 tests pass after the sensor-class and bias-day additions; 318/318 passed after relaxing
+  the wall-clock smoke bound in `test_quick_benchmark_on_synthetic` to 120 s (it measured laptop
+  speed, not correctness).
+- Production build of `web/` succeeds; all six routes return 200 from `next start`, logos served
+  as `image/png`, `Team QUEEN · IEEE ISSATM SB` present in the rendered HTML.

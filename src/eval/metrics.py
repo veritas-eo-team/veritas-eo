@@ -54,6 +54,19 @@ def fa_per_location_year(episodes: float, days: float) -> float:
     return float(episodes) / (float(days) / DAYS_PER_YEAR) if days > 0 else float("nan")
 
 
+def bias_days(bias: Any, first_alarm: int | None = None) -> float:
+    """Integral of |bias| dt before the alarm, in bias-days (daily samples).
+
+    The quantity an attacker actually optimises: a constant 0.5% bias held for 180 days
+    without an alarm is 0.9 bias-days. `first_alarm` is the day index of the first alarm
+    (days since the attack started); None integrates the whole trace.
+    """
+    b = np.abs(np.asarray(bias, dtype=float))
+    if first_alarm is not None:
+        b = b[: max(0, int(first_alarm))]
+    return float(b.sum())
+
+
 def event_metrics(result: pd.DataFrame, labels: Mapping[str, Any], test_year: int | None = None,
                   grace_days: int = GRACE_DAYS) -> dict[str, Any]:
     """Event-level metrics for one run (C5 result + inject labels)."""
@@ -128,6 +141,30 @@ def per_day_metrics(y: Any, score: Any, alarm: Any) -> dict[str, float]:
     return {"precision": precision, "recall": recall, "f1": f1, "roc_auc": auc}
 
 
+def episode_metrics(y: Any, alarm: Any) -> dict[str, float]:
+    """Alarm episodes against attacked stretches: one alarm per copy is the ideal.
+
+    A copy that keeps alarming for a week afterwards counts once here but drags per-day
+    precision down, so the two together separate persistence from false alarms.
+    """
+    y = np.asarray(y, dtype=bool)
+    alarm = np.asarray(alarm, dtype=bool)
+    starts = np.flatnonzero(rising_edges(alarm))
+    n_attacks = int(rising_edges(y).sum())
+    if starts.size == 0:
+        return {"alarm_episodes": 0.0, "episode_precision": float("nan"),
+                "episodes_per_attack": float("nan")}
+    ends = np.flatnonzero(alarm & ~np.concatenate([alarm[1:], [False]]))
+    hits = sum(1 for s, end in zip(starts, ends) if y[s:end + 1].any())
+    return {"alarm_episodes": float(starts.size), "episode_precision": hits / starts.size,
+            "episodes_per_attack": float(starts.size / n_attacks) if n_attacks else float("nan")}
+
+
+def _mean(values: Any) -> float:
+    arr = np.asarray([v for v in np.asarray(values, dtype=float) if not np.isnan(v)])
+    return float(arr.mean()) if arr.size else float("nan")
+
+
 def calibration(y: Any, p: Any, n_bins: int = 10) -> tuple[float, pd.DataFrame]:
     """(Brier score, reliability table [bin_lo, bin_hi, n, mean_p, frac_positive])."""
     y = np.asarray(y, dtype=float)
@@ -153,6 +190,8 @@ def summarize(records: pd.DataFrame, perday: pd.DataFrame) -> pd.DataFrame:
         attacked = recs[recs["attack"] != "none"]
         caught = attacked[attacked["caught"] == True]  # noqa: E712
         pdm = per_day_metrics(days["y"], days["p"], days["alarm"]) if len(days) else {}
+        epi = [episode_metrics(g["y"], g["alarm"])
+               for _, g in days.groupby("scenario_id", sort=False)]
         rows.append({
             "group": group, "attack": row, "n_scenarios": int(len(recs)),
             "catch_rate": float(attacked["caught"].astype(float).mean()) if len(attacked) else np.nan,
@@ -163,6 +202,9 @@ def summarize(records: pd.DataFrame, perday: pd.DataFrame) -> pd.DataFrame:
             "fa_per_location_year": fa_per_location_year(recs["fa_episodes"].sum(), recs["fa_days"].sum()),
             "precision": pdm.get("precision", np.nan), "recall": pdm.get("recall", np.nan),
             "f1": pdm.get("f1", np.nan), "roc_auc": pdm.get("roc_auc", np.nan),
+            "alarm_episodes": _mean([e["alarm_episodes"] for e in epi]),
+            "episode_precision": _mean([e["episode_precision"] for e in epi]),
+            "episodes_per_attack": _mean([e["episodes_per_attack"] for e in epi]),
             "brier": calibration(days["y"], days["p"])[0] if len(days) else np.nan,
         })
     return pd.DataFrame(rows)
