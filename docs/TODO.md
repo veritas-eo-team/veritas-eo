@@ -124,8 +124,14 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
       location-day; drift attribution fell 0.16 → 0.05 (test) and 0.14 → 0.07 (unseen year) and
       is now a stated limitation.
 - [x] Refresh `docs/experiments/*.md` where a number changes. `red_team.md` §1-2 rewritten from
-      the retuned run; `mirror_check.md` and `context_model_variants.md` needed no change, since
-      their measurements do not pass through `tuned.yaml` and the context model was not retrained.
+      the retuned run; `mirror_check.md` needed no re-measurement, since its numbers do not pass
+      through `tuned.yaml`, but like `baselines.md`, `long_memory.md` and
+      `context_model_variants.md` it carried escaped markdown (`\#`, `\*\*`, `&#x20;`) that rendered
+      literally; all four are now clean. Its cross-reference quoted 92% for -8% steps, which is the
+      -12% row of the sweep, corrected to the measured 84%. `context_model_variants.md` needed only its escaped markdown cleaned and
+      one sentence refreshed from `results/per_scenario.csv`: the +2.7% adaptive step is now caught
+      on day 94-221 at Abidjan, by day 65 at Lyon and by day 15 at the sunny sites (the old note
+      said "Abidjan day 209, sunny sites day 1-9"). Its variant table was not re-measured.
 - [ ] Report, slides and demo script — the MSI-independent parts (problem framing, architecture,
       dataset provenance, the six console routes) can be drafted before the numbers land.
 - [x] The MSI batch and the wording that quotes it are committed: section 1 code in `facd6f1`,
@@ -134,8 +140,10 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
       `python -m src.eval.run_baselines --budget 1.0` on the MSI. 30 Nov: VERITAS replay 2 days /
       F1 0.686, clean 0.200; the baseline rows moved too (z-score 44% → 17%, clean 1.8 → 1.2), so
       the whole table is regenerated and the "20-50 times faster" claim is now 10-50.
-- [ ] `docs/experiments/long_memory.md` still has escaped markdown (`\#`, `\*\*`) and quotes
-      adaptive per-day recall 0.63 where the retuned run measures 0.650; label it or re-run.
+- [x] `docs/experiments/long_memory.md` rewritten in clean markdown; its adaptive per-day recall
+      is now 0.65 from `results/summary.md` rather than the older 0.63. Its window-noise table and
+      signal-to-noise figures were not regenerated, since they come from `scripts.measure_long_memory`
+      on training data and the context model was not retrained.
 
 ## Already done (30 Nov 2026, laptop)
 
