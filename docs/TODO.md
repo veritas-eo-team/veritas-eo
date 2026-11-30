@@ -31,8 +31,9 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
       alice_springs), clean 2024 → 0 alarm episodes, identical to `m_scales: []`; 3-day and
       5-day noiseless copies on 6 sites → caught at most sites, `replay_score` 2.0 vs 0.6–0.8
       before. 1%-noisy short copies are still missed: documented, not fixed.
-      *Still to do on the MSI:* re-measure the sweep's 3-day catch rate (was 28%) and the
-      false-alarm budget with the widened grids.
+      *Re-measured on the MSI (30 Nov, retuned batch):* 3-day noiseless copies 28% → 88%; with
+      0.5% or 1.0% noise still 28%, because the short-scale gate needs the exact match. Clean
+      system false alarms 1.967 → 0.033 per location-year against a budget of 1.0.
 
 - [x] **Copy-span attribution and episode precision.** `detect()` attrs now carry
       `source_end`, `copy_end`, `span_days` and `match_m` beside `est_start`/`source_start`, by
@@ -44,7 +45,9 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
       *Not carried into the C5 output:* `pipeline.C5_COLUMNS` is a checked contract, so the
       span stays a detector attribute for now; exposing it to the console needs a deliberate
       contract version.
-      *Still to do on the MSI:* regenerate the replay row and replace the 0.58 claim.
+      *Re-measured on the MSI:* 7-day replay median delay 5.0 → 2.0 days, per-day precision
+      0.584 → 0.670 (test) and 0.871 (unseen year), episode precision 0.90 / 1.00, 1.22 alarm
+      episodes per attack. The 0.58 claim is replaced in the README.
 
 - [x] **Sensor class as a config knob.** `consistency.sensor_class` (`GRIDDED` → floor 0.0,
       `CIMC_A` → 0.02, `CIMC_B` → 0.05) sets a floor on `clearsky_tol`: the effective tolerance
@@ -59,7 +62,9 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
       tolerance, as the red-team caveat predicted; at kairouan and alice_springs the statistical
       detectors bite first, so the floor moves nothing.
       *Evidence replaced in* `docs/experiments/red_team.md` (§3).
-      *Still to do on the MSI:* rerun the sweep against the retuned thresholds.
+      *Reproduced on the MSI:* the retuned run emits the same table byte for byte (0.0 / 2.0 /
+      5.1 median, 0.0 / 3.5 / 9.1 bias-days), so the sweep does not depend on the tuned step,
+      drift or replay thresholds.
 
 - [x] **Bias-day metric.** `metrics.bias_days()` integrates |bias| up to the first alarm (daily
       samples), and the red-team envelope and greedy tables report it beside every bias
@@ -110,18 +115,23 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
 
 ## 4. Submission and housekeeping
 
-- [ ] MSI retune against the widened grids, then `python -m src.eval.run_benchmark --sweep`.
-- [ ] Regenerate `results/`, the README results table, the four figures, LORO and red-team runs
+- [x] MSI retune against the widened grids, then `python -m src.eval.run_benchmark --sweep`.
+      30 Nov: tune, benchmark (300 s, 1,098 scenarios), red team and LORO from one session;
+      system FA 0.033 per location-year.
+- [x] Regenerate `results/`, the README results table, the four figures, LORO and red-team runs
       from that single session, and update the limitations wording for anything that moved.
-- [ ] Refresh `docs/experiments/*.md` where a number changes (at least `red_team.md`,
-      `mirror_check.md`, `context_model_variants.md`).
+      Moved: replay delay 5 → 2 days, replay precision 0.58 → 0.67, cost 0.285 → 0.214 ms per
+      location-day; drift attribution fell 0.16 → 0.05 (test) and 0.14 → 0.07 (unseen year) and
+      is now a stated limitation.
+- [x] Refresh `docs/experiments/*.md` where a number changes. `red_team.md` §1-2 rewritten from
+      the retuned run; `mirror_check.md` and `context_model_variants.md` needed no change, since
+      their measurements do not pass through `tuned.yaml` and the context model was not retrained.
 - [ ] Report, slides and demo script — the MSI-independent parts (problem framing, architecture,
       dataset provenance, the six console routes) can be drafted before the numbers land.
-- [ ] Uncommitted on `phase2`: the section 1 detector and metric changes
-      (`src/detect/{replay,consistency}.py`, `src/eval/{tune,metrics,red_team}.py`,
-      `src/pipeline.py`, `config/settings.yaml`, the matching tests), the console branding
-      (`web/app/page.tsx`, `web/components/{Footer,LogoStrip}.tsx`, `web/public/`), and this
-      file. Awaiting explicit permission; no attribution footer when it happens.
+- [ ] Uncommitted on `phase2`: the MSI batch (`config/tuned.yaml`, `models/fusion.joblib`, the
+      benchmark, red-team and LORO outputs) and the README / `docs/` / console wording that
+      quotes it. The section 1 code is committed in `facd6f1`. Awaiting explicit permission; no
+      attribution footer when it happens.
 
 ## Already done (30 Nov 2026, laptop)
 

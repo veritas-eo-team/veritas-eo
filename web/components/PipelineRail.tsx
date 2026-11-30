@@ -15,7 +15,7 @@ const STEPS = [
     index: "02",
     title: "Expected from context",
     body: "Four neighbouring grid cells, clear-sky radiation, temperature, humidity and season predict what this site should have measured today. A ridge model, calibrated per site.",
-    meta: "gap = log(observed) − log(expected) · 0.285 ms per day",
+    meta: "gap = log(observed) − log(expected) · 0.214 ms per day",
   },
   {
     index: "03",

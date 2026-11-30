@@ -21,11 +21,11 @@ const FALLBACK: { caught: number; delay: string; fa: number; runs: number } = {
 const LIMITS = [
   {
     title: "A patient, sub-threshold lie",
-    body: "An attacker who adds a fraction of a percent and never trips the CUSUM can stay hidden for months. Our red team held 0.5% (median) for 180 days undetected on eight new sites.",
+    body: "An attacker who adds a fraction of a percent and never trips the CUSUM can stay hidden for months. Our red team held 0.0% (median) upward for 180 days undetected on the five test sites, and a weekly adaptive attacker reached 12.7% at one site.",
   },
   {
     title: "Three-day replays",
-    body: "Seven-day copies are caught almost every time; three-day copies are caught in 28% of runs. The matching window is the constraint, and we say so.",
+    body: "Seven-day copies are caught almost every time, and exact three-day copies are caught 88% of the time; add 0.5% noise and that drops to 28%. The match is the constraint, and we say so.",
   },
   {
     title: "Small downdrafts",
@@ -243,7 +243,7 @@ export default function Overview() {
             />
             <Note
               title="Runs on one laptop"
-              body="0.285 ms per location-day, 4.7 MB peak memory, no GPU and no cloud account. The full sweep takes about six minutes."
+              body="0.214 ms per location-day, 4.7 MB peak memory, no GPU and no cloud account. The full sweep takes about five minutes."
             />
           </div>
         </div>

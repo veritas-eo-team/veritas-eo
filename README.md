@@ -9,7 +9,7 @@ A daily solar-radiation series can be falsified quietly: a 12% bias, a slow drif
 
 The second layer exists because the first one has a blind spot: a compromised sensor signs its false values with a valid key, and the signatures accept it.
 
-**Headline result:** on 5 test locations (out of 23) that the system never saw during training, in a year it never saw (2024), every standard attack (12% step, drift to 15%, 7-day replay) was caught in all 100 runs, with 0.0 to 0.2 false-alarm episodes per location-year, at a median 0.285 ms per location-day on a laptop.
+**Headline result:** on 5 test locations (out of 23) that the system never saw during training, in a year it never saw (2024), every standard attack (12% step, drift to 15%, 7-day replay) was caught in all 100 runs, with 0.0 to 0.24 false-alarm episodes per location-year, at a median 0.214 ms per location-day on a laptop.
 
 ---
 
@@ -61,7 +61,7 @@ flowchart LR
 |---|---|---|
 | CUSUM, two-sided | steps | accumulates evidence of a lasting shift; dates the change after an alarm |
 | EWMA + rolling slope test | drifts | a slow level change, or a ramp before it gets large |
-| Window matching | replays, stuck sensors | an exact or near copy of an earlier 7-day window; repeated identical values |
+| Window matching | replays, stuck sensors | an exact copy of an earlier 3-, 5- or 7-day window, a near copy of a 7-day window; repeated identical values |
 | Physics checks | inflation, cloud conflicts | all-sky radiation above clear-sky; sunny readings on a day Sentinel-2 sees heavy cloud |
 
 **5. Decide.** The detector scores are fused into a compromise probability *p* and a trust score 1 - *p*:
@@ -85,12 +85,12 @@ Unseen test locations (5 sites × 20 seeds per attack), test year 2024. Full tab
 |---|---|---|---|---|---|
 | Step +12% | 100% | 2 days | 0.00 | 0.91 | 0.98 |
 | Drift to +15% over 60 days | 100% | 10 days | 0.00 | 0.90 | 0.96 |
-| 7-day replay | 100% | 5 days | 0.24 | 0.49 | 0.88 |
-| Adaptive step (0.9 × detection limit = 2.7%) | 100% | 4.5 days | 0.79 | 0.88 | 0.88 |
+| 7-day replay | 100% | 2 days | 0.24 | 0.69 | 0.91 |
+| Adaptive step (0.9 × detection limit = 2.7%) | 100% | 4.5 days | 0.00 | 0.79 | 0.88 |
 
-The same attacks on the 18 train locations in the unseen year 2024: all caught, median delays of 3, 15 and 6 days.
+The same attacks on the 18 train locations in the unseen year 2024: all caught, median delays of 3, 15 and 2 days.
 
-**Evasion.** Every upward step from +3% is caught. Downward steps are harder (−3%: 40% caught, −8%: 84%, −12%: 92%). Slower, smaller drifts are caught later: 5% over 180 days after a median of 37 days. Adding noise to a 7-day replay to defeat exact matching still leaves 96% caught; 3-day replays are caught 28% of the time.
+**Evasion.** Every upward step from +3% is caught. Downward steps are harder (−3%: 40% caught, −8%: 84%, −12%: 92%). Slower, smaller drifts are caught later: 5% over 180 days after a median of 37 days. Adding noise to a 7-day replay to defeat exact matching still leaves 96% caught. Three-day replays are caught 88% of the time while the copy is exact, but 0.5% noise defeats the short-scale match and drops that to 28%.
 
 | Catch rate by step size | Delay by drift speed |
 |---|---|
@@ -100,7 +100,7 @@ The same attacks on the 18 train locations in the unseen year 2024: all caught, 
 |---|---|
 | ![False alarms and catch rate against threshold](results/false_alarms_vs_threshold.png) | ![Reliability diagram](results/reliability.png) |
 
-**Cost.** Median 0.285 ms per location-day and under 5 MB of peak memory. Signing a reading takes 0.038 ms; checking it 0.089 ms. A full benchmark (2,453 runs) takes about 6 minutes on a laptop CPU.
+**Cost.** Median 0.214 ms per location-day and under 5 MB of peak memory. Signing a reading takes 0.038 ms; checking it 0.089 ms. A full benchmark (2,453 runs) takes about 5 minutes on a laptop CPU.
 
 ---
 
@@ -252,9 +252,10 @@ results/         benchmark outputs
 - **Calibration uses the first year.** An attack already active then is absorbed into the calibration.
 - **Cloudy tropical sites are slow.** At the test site abidjan, a 12% step takes a median of about six weeks to alarm, and a 2.7% step about five months.
 - **Downward bias is harder.** The clear-sky check only sees inflated values; deflation relies on the statistical detectors and is caught later.
-- **A patient upward lie survives.** A bias kept under the drift threshold never accumulates into a violation: the largest constant upward bias that stays hidden for 180 days is 0.5% at the median of the 8 newer sites (range 0.0–5.3%), and a week-by-week greedy attacker holds a 15.8% mean bias at guangzhou for 180 days without an alarm. Only helsinki was caught, on day 105.
-- **Short replays.** 3-day replays are shorter than the matching window and are caught 28% of the time.
-- **Replay per-day precision is low** (0.58): an alarm persists for a few days after the copied week ends.
+- **A patient upward lie survives.** A bias kept under the drift threshold never accumulates into a violation: the largest constant upward bias that stays hidden for 180 days is 0.0% at the median of the 5 test sites (range 0.0–2.3%), and a week-by-week greedy attacker holds a 12.7% mean upward bias at lyon for 180 days without an alarm, or 9.8% downward at pergamino. Four of the ten greedy runs were caught (days 7, 42, 56 and 140).
+- **Noisy short replays.** 3-day copies are caught 88% of the time when exact, but 0.5% noise defeats the short-scale match and drops that to 28%.
+- **Replay per-day precision is low** (0.67 on the unseen sites, 0.87 on the train sites in the unseen year): an alarm persists for a few days after the copied week ends. Per-episode precision is 0.90 and 1.00.
+- **Drift attribution is weak.** Catching a drift is reliable, naming its start is not: exact start accuracy is 5% on the test sites and 7% on the train sites in the unseen year, rising to 11% when a 30-day tolerance is allowed, against 96% for steps. The fusion layer is the weak link, not the drift detector.
 - **Gridded data as the sensor.** NASA POWER plays the role of the in-situ stream; on a real ground station the context model would be less accurate and the clear-sky check would need a tolerance. `consistency.sensor_class` sets that tolerance as a floor (2% or 5% for a pyranometer calibration class) rather than a tuning choice; the measured envelope is in [`docs/experiments/red_team.md`](docs/experiments/red_team.md).
 
 ---
