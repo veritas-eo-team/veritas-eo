@@ -128,10 +128,14 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
       their measurements do not pass through `tuned.yaml` and the context model was not retrained.
 - [ ] Report, slides and demo script — the MSI-independent parts (problem framing, architecture,
       dataset provenance, the six console routes) can be drafted before the numbers land.
-- [ ] Uncommitted on `phase2`: the MSI batch (`config/tuned.yaml`, `models/fusion.joblib`, the
-      benchmark, red-team and LORO outputs) and the README / `docs/` / console wording that
-      quotes it. The section 1 code is committed in `facd6f1`. Awaiting explicit permission; no
-      attribution footer when it happens.
+- [x] The MSI batch and the wording that quotes it are committed: section 1 code in `facd6f1`,
+      README / `docs/` / console copy in `57e2065`, regenerated outputs in `1108aa0`.
+- [x] Refresh `results/baselines/` and `docs/experiments/baselines.md` with
+      `python -m src.eval.run_baselines --budget 1.0` on the MSI. 30 Nov: VERITAS replay 2 days /
+      F1 0.686, clean 0.200; the baseline rows moved too (z-score 44% → 17%, clean 1.8 → 1.2), so
+      the whole table is regenerated and the "20-50 times faster" claim is now 10-50.
+- [ ] `docs/experiments/long_memory.md` still has escaped markdown (`\#`, `\*\*`) and quotes
+      adaptive per-day recall 0.63 where the retuned run measures 0.650; label it or re-run.
 
 ## Already done (30 Nov 2026, laptop)
 
