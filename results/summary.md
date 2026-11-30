@@ -4,22 +4,22 @@ Test year 2024; attacks start in 2024-02-01..2024-09-30; pipeline warm-up 365 da
 
 ## Standard scenario
 
-| group | attack | n_scenarios | catch_rate | median_delay_days | attribution_acc | attribution_acc_30d | median_abs_start_error_days | fa_per_location_year | precision | recall | f1 | roc_auc | brier |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| test | none | 5 | - | - | - | - | - | 0.200 | 0.000 | - | - | - | 0.002 |
-| test | step | 100 | 1.000 | 2.000 | 0.940 | 0.840 | 1.000 | 0.000 | 1.000 | 0.826 | 0.905 | 0.984 | 0.085 |
-| test | drift | 100 | 1.000 | 10.000 | 0.160 | 0.350 | 7.000 | 0.000 | 1.000 | 0.821 | 0.902 | 0.959 | 0.090 |
-| test | replay | 100 | 1.000 | 5.000 | 0.480 | 1.000 | 0.000 | 0.244 | 0.584 | 0.426 | 0.493 | 0.880 | 0.014 |
-| test | adaptive_step | 50 | 1.000 | 4.500 | 1.000 | 0.920 | 5.000 | 0.000 | 1.000 | 0.650 | 0.788 | 0.877 | 0.176 |
+| group | attack | n_scenarios | catch_rate | median_delay_days | attribution_acc | attribution_acc_30d | median_abs_start_error_days | fa_per_location_year | precision | recall | f1 | roc_auc | alarm_episodes | episode_precision | episodes_per_attack | brier |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| test | none | 5 | - | - | - | - | - | 0.200 | 0.000 | - | - | - | 0.200 | 0.000 | - | 0.002 |
+| test | step | 100 | 1.000 | 2.000 | 0.960 | 0.800 | 1.000 | 0.000 | 1.000 | 0.826 | 0.905 | 0.984 | 1.710 | 1.000 | 1.710 | 0.085 |
+| test | drift | 100 | 1.000 | 10.000 | 0.050 | 0.050 | 7.000 | 0.000 | 1.000 | 0.821 | 0.902 | 0.959 | 1.350 | 1.000 | 1.350 | 0.090 |
+| test | replay | 100 | 1.000 | 2.000 | 0.790 | 1.000 | 0.000 | 0.244 | 0.670 | 0.703 | 0.686 | 0.907 | 1.220 | 0.897 | 1.220 | 0.009 |
+| test | adaptive_step | 50 | 1.000 | 4.500 | 1.000 | 0.940 | 5.000 | 0.000 | 1.000 | 0.650 | 0.788 | 0.877 | 1.340 | 1.000 | 1.340 | 0.176 |
 
 ## Unseen year (test year on train locations)
 
-| group | attack | n_scenarios | catch_rate | median_delay_days | attribution_acc | attribution_acc_30d | median_abs_start_error_days | fa_per_location_year | precision | recall | f1 | roc_auc | brier |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| unseen_year | none | 18 | - | - | - | - | - | 0.055 | 0.000 | - | - | - | 0.001 |
-| unseen_year | step | 360 | 1.000 | 3.000 | 0.903 | 0.881 | 2.000 | 0.000 | 1.000 | 0.907 | 0.952 | 0.993 | 0.051 |
-| unseen_year | drift | 360 | 1.000 | 15.000 | 0.142 | 0.503 | 10.000 | 0.000 | 1.000 | 0.847 | 0.917 | 0.965 | 0.082 |
-| unseen_year | replay | 360 | 1.000 | 6.000 | 0.561 | 1.000 | 0.000 | 0.003 | 0.772 | 0.352 | 0.483 | 0.902 | 0.014 |
+| group | attack | n_scenarios | catch_rate | median_delay_days | attribution_acc | attribution_acc_30d | median_abs_start_error_days | fa_per_location_year | precision | recall | f1 | roc_auc | alarm_episodes | episode_precision | episodes_per_attack | brier |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| unseen_year | none | 18 | - | - | - | - | - | 0.055 | 0.000 | - | - | - | 0.056 | 0.000 | - | 0.001 |
+| unseen_year | step | 360 | 1.000 | 3.000 | 0.958 | 0.881 | 2.000 | 0.000 | 1.000 | 0.907 | 0.952 | 0.993 | 1.381 | 1.000 | 1.381 | 0.051 |
+| unseen_year | drift | 360 | 1.000 | 15.000 | 0.069 | 0.114 | 10.000 | 0.000 | 1.000 | 0.847 | 0.917 | 0.965 | 1.350 | 1.000 | 1.350 | 0.082 |
+| unseen_year | replay | 360 | 1.000 | 2.000 | 0.828 | 1.000 | 0.000 | 0.003 | 0.871 | 0.690 | 0.770 | 0.924 | 1.003 | 0.999 | 1.003 | 0.008 |
 
 ## Step size sweep (catch rate)
 
@@ -66,7 +66,7 @@ Test year 2024; attacks start in 2024-02-01..2024-09-30; pipeline warm-up 365 da
 
 | replay_days | noise | catch_rate |
 |---|---|---|
-| 3 | 0.0% | 28% |
+| 3 | 0.0% | 88% |
 | 3 | 0.5% | 28% |
 | 3 | 1.0% | 28% |
 | 7 | 0.0% | 100% |
@@ -80,7 +80,7 @@ Measured step detection limit (>= 50% caught): 3%; adaptive attacker uses 0.9 x 
 
 ## Cost
 
-- median 0.285 ms per location-day (2453 runs)
+- median 0.214 ms per location-day (2453 runs)
 - peak traced memory 4.7 MB (clean runs, tracemalloc)
 
 ## System
