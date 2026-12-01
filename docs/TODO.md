@@ -73,22 +73,25 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
 
 ## 2. Gated on the MSI retune
 
-- [ ] **Calibration hardening** (vs "Calibration uses the first year"). Replace the fixed
+All four ran in the 1 Dec batch: implemented before the retune, then re-measured with it. See the
+1 Dec entry at the foot of this file.
+
+- [x] **Calibration hardening** (vs "Calibration uses the first year"). Replace the fixed
       `eval.warmup_days: 365` fit with an expanding refit, add a change-point screen (CUSUM or
       PELT) on calibration residuals that drops the pre-change segment and re-fits, and surface a
       `calibration_contaminated` flag. Must not raise clean-data false alarms — that is the whole
       cost of the change, so it needs the tune run.
 
-- [ ] **Heteroscedastic standardisation** (vs "Cloudy tropical sites are slow"). Let the context
+- [x] **Heteroscedastic standardisation** (vs "Cloudy tropical sites are slow"). Let the context
       model emit a per-day predicted std (cloud, RH, seasonality) instead of relying on the flat
       `context_model.sigma_min: 0.02` floor, and feed detectors `e / sigma_t` so overcast days
       stop diluting the CUSUM. Expect the abidjan latency figure to move; that is the point.
 
-- [ ] **Clear-day gated step test.** Run the step statistic on the clear-day subset only, reusing
+- [x] **Clear-day gated step test.** Run the step statistic on the clear-day subset only, reusing
       `clear_days()` from `src/detect/consistency.py`. Smaller change than the above, larger SNR
       gain per day used.
 
-- [ ] **Long-horizon bias check** (vs "A patient upward lie survives"). Pool the site against its
+- [x] **Long-horizon bias check** (vs "A patient upward lie survives"). Pool the site against its
       four `nb_*` neighbours and its own previous three years on an annual window, so a 0.5%
       constant becomes a violation in roughly a year rather than never. New detector: needs
       calibration and an adversarial re-run, not just a threshold.
@@ -132,8 +135,10 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
       one sentence refreshed from `results/per_scenario.csv`: the +2.7% adaptive step is now caught
       on day 94-221 at Abidjan, by day 65 at Lyon and by day 15 at the sunny sites (the old note
       said "Abidjan day 209, sunny sites day 1-9"). Its variant table was not re-measured.
-- [ ] Report, slides and demo script — the MSI-independent parts (problem framing, architecture,
-      dataset provenance, the six console routes) can be drafted before the numbers land.
+- [ ] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
+      slides, not a report. The MSI-independent parts (problem framing, architecture, dataset
+      provenance, the six console routes) can be drafted before the numbers land; every number in
+      the deck comes from `results/`.
 - [x] The MSI batch and the wording that quotes it are committed: section 1 code in `facd6f1`,
       README / `docs/` / console copy in `57e2065`, regenerated outputs in `1108aa0`.
 - [x] Refresh `results/baselines/` and `docs/experiments/baselines.md` with
