@@ -76,3 +76,58 @@ and Abidjan was already at 2.3% from cloud cover alone.
 The caveat above is therefore measured, not assumed: a deployment on a sensor with a 5%
 calibration tolerance lets a constant upward lie of about 5% run for six months. That is why
 `sensor_class` is a floor and not a tuning hint.
+
+## 4. Coordinated edit: the lie moves the context with it
+
+`python -m src.eval.red_team --down --sensor-classes GRIDDED CIMC_A CIMC_B --coordinated`
+
+An attacker that rewrites the target together with the four `nb_*` neighbours (`nb`) or with
+the neighbours and every `ctx_*` variable (`all`) at the same time. Five test sites, 2024-03-01
+starts, 30/90/180-day horizons, bisection cap `MAX_SIZE_COORD = 1.0`. The sensor-only envelope
+(§1) is the baseline.
+
+**Envelope — largest constant upward bias hidden (median across 5 sites, `max_hidden_bias`):**
+
+| Variant | 30d | 90d | 180d |
+|---|---|---|---|
+| sensor-only (§1) | 0.050 | 0.027 | 0.021 |
+| nb | 0.0 | 0.0 | 0.0 |
+| all | 1.0 | 1.0 | 1.0 |
+
+`all` hits the 1.0 cap at every size tested (4 of 5 sites at 180d; kairouan 0.387, alice_springs
+0.484), so the upward lie is hidden at every size tested — the context is the lever, not the
+sensor ceiling.
+
+**Greedy adaptive attacker (180 days, median across 5 sites):**
+
+| Variant | Mean bias | Max weekly bias | Bias-days | Caught |
+|---|---|---|---|---|
+| nb | 5.7% | 53.1% | 10.3 | never |
+| all | 99.2% | 99.2% | 178.6 | never |
+
+Per-site `nb` mean bias spans 1.7% (kairouan) to 27.2% (abidjan); the median across sites is 5.7%.
+
+The sensor-only greedy baseline (§2) shows a 0.0% median final bias: without touching the context,
+the clear-sky ceiling bounds the upward lie; with the context moved (`all`) the greedy attacker
+sits at the cap for the whole 180 days (median final 99.2%, median bias-days 178.6). `nb` alone
+has a 0.0% median final bias but a 5.7% median mean bias and 53.1% median max weekly bias, so the
+four neighbours together do not open an upward blind spot at the final-bias level — the gain comes
+from the `ctx_*` variables, not the neighbours.
+
+**Findings.**
+
+1. The sensor-only upward envelope (§1) is real: 0.0% median, bounded by clear-sky.
+2. Moving only the target and its four neighbours (`nb`) does not open an upward blind spot
+   (0.0% median at 30/90/180 days) — the clear-sky ceiling still bounds it.
+3. Moving the target, the neighbours and the `ctx_*` variables together (`all`) does: the bisection
+   runs into its cap at every size tested, so the coordinated case is a genuine blind spot, not a
+   degenerate NaN run.
+4. This is a threat-model boundary, not a code defect: the detectors compare exactly the variables
+   the attacker chose to move, and none of them is independent of that set. The architectural fix —
+   a second independent context provider — is the same one the downward-bias case needs, and is
+   post-deadline.
+
+**Caveat.** Like §1, this runs on NASA POWER, so clean values never exceed clear-sky and the
+ceiling is exact. On a real pyranometer the `all` cap would still be reachable (it is a cap on the
+bisection, not a physical limit), and the `nb` envelope could open slightly; `sensor_class` sets
+the floor for that, and `coordinated_envelope.csv` / `coordinated_greedy.csv` are the record.

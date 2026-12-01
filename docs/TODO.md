@@ -110,15 +110,14 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
   every `nb_*` and every `ctx_*` together moves nothing the detectors compare: `z` stays near 1,
   the clear-sky ratio is unchanged and the step and drift statistics see no disagreement, so the
   bisection runs into its cap instead of finding an envelope. A threat-model boundary, not a
-  defect — but now measured rather than asserted: `python -m src.eval.red_team --coordinated`
-  reports the same envelope for the neighbour-only (`nb`) and the full (`all`) edit beside the
-  sensor-only baseline, plus the greedy attacker for each. Preliminary single-site check
-  (kairouan, 30-day horizon, laptop): sensor only 0.2% hidden and `nb` 0.0%, so the clear-sky
-  ceiling rather than the context model bounds the upward lie; `all` was hidden at the 100%
-  bisection cap with `z` finite (median 1.05 against 17.6 for the target-only edit) and
-  `p_compromise` peaking at 0.018, so it is a real blind spot and not a degenerate NaN run. The
-  MSI batch is what belongs in `results/red_team/`; the lever that would close the gap is a
-  second independent witness, the same one the downward case needs.
+  defect — now measured on 5 test sites (MSI, `results/red_team/coordinated_envelope.csv` and
+  `coordinated_greedy.csv`): the neighbour-only (`nb`) edit leaves a 0.0% median hidden upward
+  bias at 30/90/180 days, so the clear-sky ceiling rather than the context model bounds the upward
+  lie; the full (`all`) edit hides a constant upward bias at the 100% bisection cap at every size
+  tested (median 1.0 at 30/90/180 days; greedy `all` mean 99.2% and final 99.2% at 180 days).
+  The preliminary single-site laptop check (kairouan, 30-day) is superseded by the MSI 5-site
+  numbers. The lever that would close the gap is a second independent witness, the same one the
+  downward case needs.
 
 - **"Signatures prove integrity, not honesty."** A scope boundary, not a defect. Strengthen the
   wording (accountability vs detection) rather than the code. If one thing is added, it is a
