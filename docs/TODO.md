@@ -116,6 +116,18 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
   witness going quiet. One case, no new infrastructure. The architectural fix — a second
   independent context provider — is post-deadline.
 
+- **Noisy 3-day replays** ("Noisy short replays" in the README). Relaxing the short-scale
+  match was tried as the fix and rejected on measurement. A 3-day copy carrying 0.5% sensor
+  noise deviates from its source by a mean 0.46% of the level, but on clean data 19% of days
+  already have a 3-day window within 1% of an earlier one, 54% within 2%. A tolerant short
+  match at the tolerance needed to see the copy therefore spends the whole 1.0 false-alarm
+  budget before the context gate is applied; normalising by the site's local std does not
+  separate the populations either (clean p99 0.97, max 0.99). The experiment was implemented,
+  measured and reverted, not shipped. What is kept is the harness, so the claim stays
+  measurable: `python scripts/measure_replay_noise.py` sweeps copy length (3/5/7 days) against
+  noise (0/0.5/1%) and reports catch rate and clean false alarms. The lever that would work is
+  a second independent witness, not a looser match: post-deadline.
+
 ## 4. Submission and housekeeping
 
 - [x] MSI retune against the widened grids, then `python -m src.eval.run_benchmark --sweep`.
@@ -135,6 +147,9 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
       one sentence refreshed from `results/per_scenario.csv`: the +2.7% adaptive step is now caught
       on day 94-221 at Abidjan, by day 65 at Lyon and by day 15 at the sunny sites (the old note
       said "Abidjan day 209, sunny sites day 1-9"). Its variant table was not re-measured.
+- [ ] Run `python scripts/measure_replay_noise.py` on the MSI so the README's 88% / 28%
+      short-replay figures cite a committed `results/replay_noise/` table instead of an ad-hoc
+      run. The harness is in place and smoke-tested on synthetic data; it needs the real frames.
 - [ ] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
       slides, not a report. The MSI-independent parts (problem framing, architecture, dataset
       provenance, the six console routes) can be drafted before the numbers land; every number in
