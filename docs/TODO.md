@@ -149,7 +149,13 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
       said "Abidjan day 209, sunny sites day 1-9"). Its variant table was not re-measured.
 - [ ] Run `python scripts/measure_replay_noise.py` on the MSI so the README's 88% / 28%
       short-replay figures cite a committed `results/replay_noise/` table instead of an ad-hoc
-      run. The harness is in place and smoke-tested on synthetic data; it needs the real frames.
+      run. *First real run (1 Dec, 5 test locations, 3 seeds) is not quotable:* it pinned the
+      attack start to 1 February, so every run in a cell shared one start date. Caught rates
+      were 3 d 60/40/40%, 5 d 80/60/60%, 7 d 100/80/80% at noise 0/0.5/1%, with 1 clean alarm
+      episode over 5 windows — all below the sweep's 88% (3 d, exact) and 96% (7 d, noisy),
+      because the sweep draws the start inside the attack window per seed (5 seeds × 5
+      locations) and the harness did not. The harness now passes `window_start`/`window_end`
+      to `inject` and derives its window from the returned start, so re-run before quoting.
 - [ ] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
       slides, not a report. The MSI-independent parts (problem framing, architecture, dataset
       provenance, the six console routes) can be drafted before the numbers land; every number in

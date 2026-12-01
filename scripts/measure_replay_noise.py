@@ -5,10 +5,12 @@ python scripts/measure_replay_noise.py [--locations ID ...] [--durations 3 5 7]
                                       [--source recent|lastyear|random] [--synthetic]
 
 For every combination this injects a replay of `duration` days whose copied values
-carry multiplicative noise, runs the full pipeline on the same causal window the
-benchmark uses (365 warm-up days before the attack), and records whether an alarm
-lands inside the attack window or within a short settle period after it. Clean
-frames go through the same window so the false-alarm side is measured, not assumed.
+carry multiplicative noise, at a start drawn from the attack window by the seed (the
+benchmark draws it the same way, so a cell samples several start dates and not one),
+runs the full pipeline on the causal window that start defines (365 warm-up days
+before it), and records whether an alarm lands inside the attack window or within a
+short settle period after it. Clean frames go through the same window so the
+false-alarm side is measured, not assumed.
 
 Writes results/replay_noise/per_run.csv and results/replay_noise/summary.md.
 Needs the real data and trained model unless --synthetic is given.
@@ -49,11 +51,13 @@ def _window(df: pd.DataFrame, start: pd.Timestamp, warmup: int, year: int) -> pd
     return df.loc[begin: f"{year}-12-31"].copy()
 
 
-def _run(clean: pd.DataFrame, model: ContextModel, cfg: dict, start: pd.Timestamp,
+def _run(clean: pd.DataFrame, model: ContextModel, cfg: dict, window: tuple[str, str],
          duration: int, noise: float, seed: int, source: str, warmup: int,
          year: int) -> dict:
-    attacked, labels = inject(clean["target"], "replay", start=start, duration=duration,
-                              noise=noise, seed=seed, source=source)
+    attacked, labels = inject(clean["target"], "replay", window_start=window[0],
+                              window_end=window[1], duration=duration, noise=noise,
+                              seed=seed, source=source)
+    start = pd.Timestamp(labels["start"])
     frame = _window(clean, start, warmup, year)
     frame["target"] = attacked.loc[frame.index]
     result = run_pipeline(frame, model, cfg)
@@ -108,17 +112,18 @@ def main(argv: list[str] | None = None) -> int:
         frames = {name: load(name, cfg) for name in names}
         model = ContextModel.load()
 
+    wstart, wend = f"{year}-{window[0]}", f"{year}-{window[1]}"
     rows: list[dict] = []
     for name in names:
         clean = frames[name]
-        start = pd.Timestamp(f"{year}-{window[0]}")
+        start = pd.Timestamp(wstart)
         rows.append({"location": name, "duration": 0, "noise": 0.0, "seed": 0,
                      "caught": None, "delay_days": None, "attack_type": "clean",
                      "false_alarms_before": _clean_run(clean, model, cfg, start, warmup, year)})
         for duration in args.durations:
             for noise in args.noise:
                 for seed in range(args.seeds):
-                    out = _run(clean, model, cfg, start, duration, noise, seed,
+                    out = _run(clean, model, cfg, (wstart, wend), duration, noise, seed,
                                args.source, warmup, year)
                     rows.append({"location": name, "duration": duration, "noise": noise,
                                  "seed": seed, **out})
@@ -150,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     lines += ["", f"Clean runs: {false_alarms} alarm episode(s) over {n_clean} window(s).", ""]
     (out_dir / "summary.md").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
-    print(f"wrote results/replay_noise/ ({len(df)} rows)")
+    print(f"wrote {out_dir} ({len(df)} rows)")
     return 0
 
 
