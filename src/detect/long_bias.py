@@ -20,10 +20,12 @@ import pandas as pd
 
 from src.common import load_config
 
+EPS = 1e-6
+
 DEFAULTS: dict[str, float] = {
     "window_years": 1.0,
     "neighbor_mean_weight": 0.5,
-    "tolerance": 0.05,
+    "tolerance": 5.0,
     "min_baseline_days": 90,
     "min_window_days": 180,
     "phi": 0.0,
@@ -56,6 +58,23 @@ def params_from_config(cfg: Mapping[str, Any] | None = None) -> dict[str, float]
     if params.get("phi") is None:
         params["phi"] = (cfg.get("step") or {}).get("phi")
     return merge_params(params)
+
+
+def _neighbour_log_mean(df: pd.DataFrame, index: pd.Index) -> np.ndarray:
+    """Mean log neighbour reflectance on `index`, or all-NaN when there are none.
+
+    Uses a precomputed ``nb_log_mean`` column when present; otherwise takes the mean
+    of ``log(nb_* + EPS)`` over the raw neighbour columns, matching the context
+    model's feature construction.
+    """
+    if "nb_log_mean" in df.columns:
+        return df["nb_log_mean"].reindex(index).to_numpy(dtype=float)
+    nb_cols = sorted(c for c in df.columns if c.startswith("nb_"))
+    if not nb_cols:
+        return np.full(len(index), np.nan)
+    nb = np.log(np.clip(df[nb_cols].reindex(index).to_numpy(dtype=float), 0.0, None) + EPS)
+    with np.errstate(invalid="ignore"):
+        return np.nanmean(nb, axis=1)
 
 
 def _prewhiten(x: np.ndarray, phi: float) -> np.ndarray:
@@ -92,6 +111,7 @@ def detect(df: pd.DataFrame, calibrated: pd.DataFrame | None = None,
     baseline_mean = np.full(n, np.nan)
     baseline_std = np.full(n, np.nan)
     nb_mean = np.full(n, np.nan)
+    nb = _neighbour_log_mean(df, index)
 
     for i in range(n):
         end = index[i]
@@ -113,16 +133,14 @@ def detect(df: pd.DataFrame, calibrated: pd.DataFrame | None = None,
         baseline_mean[i] = own_mean
         baseline_std[i] = float(np.nanstd(base)) + 1e-9
 
-        if "nb_log_mean" in df.columns:
-            nb = df["nb_log_mean"].reindex(index).to_numpy(dtype=float)
-            nb_slice = nb[bi: si]
-            nb_ok = ~np.isnan(nb_slice)
-            if nb_ok.sum() >= min_b:
-                nb_mean[i] = float(np.nanmean(nb_slice))
-                blend = p["neighbor_mean_weight"] * nb_mean[i] + (1.0 - p["neighbor_mean_weight"]) * own_mean
-                baseline_mean[i] = blend
-                resid = nb_slice[nb_ok] - np.nanmean(nb_slice[nb_ok])
-                baseline_std[i] = float(np.nanstd(resid)) + 1e-9 if len(resid) > 1 else baseline_std[i]
+        nb_slice = nb[bi: si]
+        nb_ok = ~np.isnan(nb_slice)
+        if nb_ok.sum() >= min_b:
+            nb_mean[i] = float(np.nanmean(nb_slice))
+            blend = p["neighbor_mean_weight"] * nb_mean[i] + (1.0 - p["neighbor_mean_weight"]) * own_mean
+            baseline_mean[i] = blend
+            resid = nb_slice[nb_ok] - np.nanmean(nb_slice[nb_ok])
+            baseline_std[i] = float(np.nanstd(resid)) + 1e-9 if len(resid) > 1 else baseline_std[i]
 
     score_arr = np.full(n, np.nan)
     alarm_arr = np.full(n, False)
