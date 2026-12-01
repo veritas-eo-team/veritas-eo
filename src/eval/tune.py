@@ -42,7 +42,7 @@ from sklearn.model_selection import GroupKFold
 
 from src.attacks.inject import inject
 from src.common import EPS, PATHS, get_logger, load_config
-from src.detect import consistency, drift, replay, step
+from src.detect import consistency, drift, long_bias, replay, step
 from src.detect.context_model import DEFAULT_MIN_REF_DAYS, DEFAULT_REF_DAYS, ContextModel, calibrate_site
 from src.detect.fusion import (
     DEFAULT_SLOPE,
@@ -236,6 +236,7 @@ class _Cache:
         self._drift: dict[tuple, dict] = {}
         self._replay: dict[tuple, dict] = {}
         self._viol: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
+        self._long: dict[tuple, np.ndarray] = {}
 
     def step_score(self, i: int, p: Mapping[str, Any]) -> np.ndarray:
         key = (i, p["phi"], p["k"], p["h"], p["cap"])
@@ -264,6 +265,17 @@ class _Cache:
                                                      p["cloud_thr"], p["clearness_thr"])
         return self._viol[key]
 
+    def long_score(self, i: int, p: Mapping[str, Any]) -> np.ndarray:
+        key = (i, p["window_years"], p["neighbor_mean_weight"],
+               p["tolerance"], p["min_baseline_days"], p["min_window_days"], p["phi"])
+        if key not in self._long:
+            s = self.series[i]
+            # long_bias operates on the calibrated gap (out-of-fold); provide it via the
+            # calibrated= path so it never recomputes from target.
+            cal = pd.DataFrame({"gap": s.gap, "sigma": s.sigma}, index=s.df.index)
+            self._long[key] = long_bias.detect(s.df, calibrated=cal, params=p)["score"].to_numpy()
+        return self._long[key]
+
     def scores(self, det: str, P: Mapping[str, Mapping[str, Any]]) -> list[np.ndarray]:
         """Scores for every series under the full parameter set P."""
         out = []
@@ -276,6 +288,8 @@ class _Cache:
             elif det == "replay":
                 r = P["replay"]
                 out.append(_replay_score(self.replay_comp(i, r), r["near_thr"], r["disagree_thr"]))
+            elif det == "long_bias":
+                out.append(self.long_score(i, P["long_bias"]))
             else:
                 c = P["consistency"]
                 over, conflict = self.violation(i, c)
@@ -413,7 +427,57 @@ def fit_lr(cache: _Cache, sys: Mapping[str, Any], models_dir: Path | None) -> di
             "brier_lr_oof": float(np.mean((p_lr[ok] - y[ok]) ** 2)) if ok.any() else float("nan")}
 
 
-# ------------------------------------------------------------------ main procedure
+# ------------------------------------------------------------------ tuning helpers
+
+def _cartesian(grid: dict[str, Sequence]) -> list[dict[str, Any]]:
+    """All parameter combinations for a multi-key grid."""
+    keys = list(grid.keys())
+    vals = [list(grid[k]) for k in keys]
+    combos = [dict(zip(keys, combo)) for combo in _product_vals(vals)]
+    return combos
+
+
+def _product_vals(vals: list[list]) -> list[tuple]:
+    if not vals:
+        return [()]
+    rest = _product_vals(vals[1:])
+    return [(v,) + r for v in vals[0] for r in rest]
+
+
+def _score(ev: dict[str, float]) -> float:
+    """Single-objective tuning score: catch, then fewer FA, then lower delay."""
+    fa = float(np.nan_to_num(ev["fa"]))
+    catch = float(np.nan_to_num(ev["catch"]))
+    delay = float(np.nan_to_num(ev["delay"], nan=math.inf))
+    return catch - 1e-3 * fa - 1e-4 * delay
+
+
+def _attacks_in_use() -> set[str]:
+    return set(ATTACK_NAMES)
+
+
+def tune_long(cache: _Cache, grid: dict[str, Sequence], attacks: set[str] | None = None) -> dict[str, Any]:
+    """Tune the long-horizon bias detector on clean series (FA budget) and the standard
+    attacked series, in the same fashion as the other detectors. Its score is *not*
+    fused into C5 (C5_COLUMNS is a checked contract), so it is recorded separately and
+    used by the calibration/contamination reporting layer.
+    """
+    attacks = attacks if attacks is not None else _attacks_in_use()
+    best: dict[str, Any] | None = None
+    best_score = -1.0
+    for combo in _cartesian(grid):
+        value_dict = dict(combo)
+        alarms = [cache.long_score(i, value_dict) >= float(value_dict["tolerance"])
+                  for i in range(len(cache.series))]
+        ev = evaluate(alarms, cache.series, attacks)
+        score = _score(ev)
+        if score > best_score:
+            best_score = score
+            best = dict(value_dict)
+    if best is not None:
+        return best
+    return {k: float(grid[k][0]) for k in grid}
+
 
 def _detector_row(cache: _Cache, P: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
     row = {}
@@ -491,6 +555,11 @@ def tune(frames: Sequence[pd.DataFrame], cfg: Mapping[str, Any], *, seeds: int =
         budgets = {det: b * BUDGET_SHRINK for det, b in budgets.items()}
     before = system_eval(cache, base, cfg)
     shape = tune_shape(cache, after, QUICK_SHAPE_GRID if quick else SHAPE_GRID)
+    long_grid = {
+        "window_years": (1.0,), "neighbor_mean_weight": (0.5,), "tolerance": (5.0,),
+        "min_baseline_days": (90,), "min_window_days": (180,), "phi": (phi,),
+    }
+    long_params = tune_long(cache, long_grid)
     lr = fit_lr(cache, after, Path(models_dir) if models_dir else None)
 
     rows = []
@@ -511,6 +580,7 @@ def tune(frames: Sequence[pd.DataFrame], cfg: Mapping[str, Any], *, seeds: int =
                         "clearsky_tol": _f(tol), "clearsky_floor": _f(floor),
                         "min_violations": int(tuned["consistency"]["min_violations"]),
                         "cloud_min_violations": int(tuned["consistency"]["cloud_min_violations"])},
+        "long_bias": long_params,
         "fusion": {"shape_penalty": _f(shape["penalty"]), "shape_min_ramp": int(shape["min_ramp"]),
                    "shape_lookback": int(shape["lookback"])},
     }

@@ -45,6 +45,14 @@ step:
   k: 0.75             # placeholder: CUSUM allowance in z units (tuning: half the z-shift of a 12% step)
   h: 8.0             # placeholder: CUSUM decision limit
   phi: 0.3            # placeholder: AR(1) prewhitening coefficient (tuning estimates it)
+  clear_day_gate: false  # run the step CUSUM on clear days only (consistency.clear_days); off until tuned
+
+long_bias:
+  window_years: 1.0               # rolling annual window for the site mean
+  neighbor_mean_weight: 0.5       # weight of pooled nb_* neighbours vs own previous 3 years
+  tolerance: 5.0                  # z-score threshold (|site_mean - baseline| / baseline_std); holds FA budget on clean frames
+  min_baseline_days: 90
+  min_window_days: 180
 
 drift:
   lambda: 0.05        # placeholder: EWMA smoothing

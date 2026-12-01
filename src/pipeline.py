@@ -160,7 +160,10 @@ def run_pipeline(df: pd.DataFrame, model: ContextModel | None = None,
     dp = drift.params_from_config(cfg)
     rp = replay.params_from_config(cfg)
     cp = consistency.params_from_config(cfg)
-    s_out = step.detect(z, gap, sp)
+    clear_mask = None
+    if sp.get("clear_day_gate"):
+        clear_mask = consistency.clear_days(df, cp)
+    s_out = step.detect(z, gap, sp, clear_mask=clear_mask)
     d_out = drift.detect(z, gap, dp)
     r_out = replay.detect(df["target"], z, rp)
     c_out = consistency.detect(df, gap, cp)

@@ -294,6 +294,8 @@ def _with_attrs(df: pd.DataFrame, cfg: Mapping[str, Any], location_id: str, unit
         "target_var": str(cfg["target"]),
         "units": units,
     }
+    if isinstance(cfg.get("long_bias"), Mapping):
+        df.attrs["long_bias"] = dict(cfg["long_bias"])
     return df
 
 

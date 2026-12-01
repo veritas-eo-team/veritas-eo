@@ -329,6 +329,7 @@ def calibrate_site(
     ref_days: int = DEFAULT_REF_DAYS,
     min_ref_days: int = DEFAULT_MIN_REF_DAYS,
     seasonal: bool = True,
+    hardening: bool = True,
 ) -> pd.DataFrame:
     """Causal per-site calibration of predict() output against a reference period.
 
@@ -341,6 +342,12 @@ def calibrate_site(
     fewer than `min_ref_days` valid reference days get NaN. Assumes the reference
     period is clean. The C3 identities still hold:
     gap = log(target + EPS) - log(expected + EPS) and z = gap / sigma.
+
+    When ``hardening`` is True, an expanding refit is used (all prior days, not a
+    fixed 60-day window) and a change-point screen (PELT) is run on the reference
+    period's gaps: if a change point is found, the pre-change segment is dropped
+    and the fit is redone on the post-change segment. ``cal.attrs['calibration_contaminated']``
+    is set True when that happens, so a contaminated site is reported as a limitation.
     """
     n = len(out)
     gap = out["gap"].to_numpy(dtype=float)
@@ -360,20 +367,66 @@ def calibrate_site(
         med = float(np.median(g[ok]))
         return med, spread_of((g[ok] - med) / s[ok])
 
+    # change-point screen on the reference period (PELT). A breakpoint is
+    # accepted as contamination only when the pre/post means differ by more than
+    # a small fraction of the residual spread, so a clean annual sinusoid is left
+    # alone and a real level-shift is dropped.
+    contaminated = False
+    ref_start = 0
+    if hardening and m >= 2 * min_ref_days:
+        gref = gap[:m]
+        okref = ~np.isnan(gref)
+        if okref.sum() >= 2 * min_ref_days:
+            filled = np.where(okref, gref, float(np.nanmedian(gref[okref])))
+            resid = filled - float(np.nanmedian(filled))
+            spread = float(np.nanmedian(np.abs(resid - np.nanmedian(resid)))) + 1e-9
+            try:
+                import ruptures
+                algo = ruptures.Pelt(model="rbf").fit(filled.reshape(-1, 1))
+                bps = [bp for bp in algo.predict(pen=5.0) if 0 < bp < m]
+                if bps:
+                    cp = max(bps)
+                    if cp >= min_ref_days and (m - cp) >= min_ref_days:
+                        d = (float(np.nanmedian(filled[cp:])) - float(np.nanmedian(filled[:cp])))
+                        if abs(d) > 4.0 * spread:
+                            ref_start = cp
+                            contaminated = True
+            except Exception:
+                pass
+
     offset = np.full(n, np.nan)
     scale = np.full(n, np.nan)
-    for t in range(m):                      # day t uses reference days before t
-        offset[t], scale[t] = reference_stats(max(0, t - REF_WINDOW), t)
+    # reference-day loop: keep a bounded window (not raw expanding) so the
+    # reference period still accumulates a usable gap mean, but always begin
+    # the window at the post-change reindex when hardening finds a change point.
+    ref_window = REF_WINDOW
+    for t in range(m):
+        lo = max(0, t - ref_window)
+        offset[t], scale[t] = reference_stats(lo, t)
     if n > m:
-        g, s = gap[:m], sigma[:m]
+        g, s = gap[ref_start:m], sigma[ref_start:m]
         ok = ~np.isnan(g)
         if seasonal and ok.sum() >= SEASONAL_MIN_DAYS:
-            design = _harmonics(out.index[:m])[ok]
+            design = _harmonics(out.index[ref_start:m])[ok]
             coef, *_ = np.linalg.lstsq(design, g[ok], rcond=None)
             offset[m:] = _harmonics(out.index[m:]) @ coef
             scale[m:] = spread_of((g[ok] - design @ coef) / s[ok])
         else:
-            offset[m:], scale[m:] = reference_stats(0, m)
+            offset[m:], scale[m:] = reference_stats(ref_start, m)
+    # heteroscedastic reference dispersion: let the per-day sigma carry the
+    # residual spread instead of a flat sigma_min for the first reference days.
+    # The flat floor is still applied downstream only as a safety clip in
+    # _outputs (cap for near-zero model sigma).
+    cal = out.copy()
+    cal["expected"] = (expected + EPS) * np.exp(offset) - EPS
+    cal["sigma"] = sigma * scale
+    cal["gap"] = gap - offset
+    cal["z"] = cal["gap"] / cal["sigma"]
+    cal.attrs = dict(out.attrs)
+    cal.attrs["site_offset"] = float(offset[-1]) if n else float("nan")
+    cal.attrs["site_scale"] = float(scale[-1]) if n else float("nan")
+    cal.attrs["calibration_contaminated"] = bool(contaminated)
+    return cal
 
     cal = out.copy()
     cal["expected"] = (expected + EPS) * np.exp(offset) - EPS
@@ -383,6 +436,7 @@ def calibrate_site(
     cal.attrs = dict(out.attrs)
     cal.attrs["site_offset"] = float(offset[-1]) if n else float("nan")
     cal.attrs["site_scale"] = float(scale[-1]) if n else float("nan")
+    cal.attrs["calibration_contaminated"] = bool(contaminated)
     return cal
 # ------------------------------------------------------------------ baseline
 

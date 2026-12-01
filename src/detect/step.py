@@ -52,9 +52,15 @@ def merge_params(params: Mapping[str, Any] | None = None) -> dict[str, float]:
 
 
 def params_from_config(cfg: Mapping[str, Any] | None = None) -> dict[str, float]:
-    """Step parameters from the config `step` section (tuned.yaml included)."""
+    """Step parameters from the config `step` section (tuned.yaml included).
+
+    The ``step`` section is a flat mapping of step parameters; any non-step keys that
+    appear here (for example a ``long_bias`` sub-section) are ignored.
+    """
     cfg = cfg if cfg is not None else load_config()
-    return merge_params(cfg.get("step"))
+    step_section = cfg.get("step") or {}
+    return merge_params({k: v for k, v in step_section.items()
+                        if k in {"k", "h", "phi", "cap", "clear_day_gate"}})
 
 
 # ------------------------------------------------------------------ helpers
@@ -112,23 +118,33 @@ def refine_start(gap: pd.Series, alarm_day: Any, lookback: int = REFINE_LOOKBACK
 
 # ------------------------------------------------------------------ detector
 
-def detect(z: pd.Series, gap: pd.Series | None = None, params: Mapping[str, Any] | None = None) -> pd.DataFrame:
+def detect(z: pd.Series, gap: pd.Series | None = None, params: Mapping[str, Any] | None = None,
+           clear_mask: Any = None) -> pd.DataFrame:
     """Contract C4: DataFrame[score, alarm] on z.index.
 
     attrs: est_start (Timestamp or None), first_alarm, direction ("up"/"down"/None),
     refined_start and size_pct (from refine_start on the gap, if given).
+
+    `clear_mask`, when given, is a boolean array aligned with z. On days where it is
+    False the CUSUM is carried forward unchanged (the day can continue an alarm but
+    never starts one), so the step statistic runs on the clear-day subset only.
     """
     p = merge_params(params)
     k, h, cap = p["k"], p["h"], p["cap"] * p["h"]
     index = z.index
     e = prewhiten(z.to_numpy(dtype=float), p["phi"])
 
+    if clear_mask is not None:
+        clear_mask = np.asarray(clear_mask, dtype=bool).reshape(-1)
+        if clear_mask.shape[0] != len(e):
+            raise ValueError("clear_mask must be aligned with z")
+
     n = len(e)
     up = np.empty(n)
     down = np.empty(n)
     s_up = s_down = 0.0
     for i, x in enumerate(e.tolist()):
-        if x == x:  # not NaN
+        if x == x and (clear_mask is None or bool(clear_mask[i])):  # not NaN and clear
             s_up = min(max(0.0, s_up + x - k), cap)
             s_down = min(max(0.0, s_down - x - k), cap)
         up[i] = s_up
