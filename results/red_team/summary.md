@@ -47,3 +47,22 @@ Each column is a sensor class and the tolerance floor it imposes.
 | pergamino | 0.0% | 2.0% | 5.1% |
 
 Median across sites: GRIDDED 0.0% (0.00 bias-days over 180 days), CIMC_A 2.0% (3.52 bias-days over 180 days), CIMC_B 5.1% (9.14 bias-days over 180 days)
+
+## Coordinated edit: the lie moves the context with it
+
+The same attacker scales `target`, every `nb_*` and (variant `all`) every `ctx_*`
+by one factor, so the context model's predictors move with its target and the
+physical checks compare the lie with itself. Sentinel-2 stays honest: it is not
+the site's sensor feed.
+
+Largest constant upward bias that stays hidden:
+
+| edit | 30 days | 90 days | 180 days |
+|---|---|---|---|
+| sensor only | 0.2% | 0.0% | 0.0% |
+| all | 100.0% | 98.8% | 77.4% |
+| nb | 2.0% | 1.1% | 0.5% |
+
+A value at the 100% bisection cap means the attacker was still hidden at every size tested, not that the envelope stops there.
+
+Greedy weekly attacker, median of the mean hidden bias over 180 days: sensor only 3.6%; all 99.2%; nb 5.7%.
