@@ -24,6 +24,7 @@ web/.preview-*.png
 .DS_Store
 
 # outputs of manual pipeline runs
+logs/
 results/run_*.csv
 results/score_*.csv
 demo_attacked.csv

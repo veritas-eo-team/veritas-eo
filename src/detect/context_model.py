@@ -428,16 +428,6 @@ def calibrate_site(
     cal.attrs["calibration_contaminated"] = bool(contaminated)
     return cal
 
-    cal = out.copy()
-    cal["expected"] = (expected + EPS) * np.exp(offset) - EPS
-    cal["sigma"] = sigma * scale
-    cal["gap"] = gap - offset
-    cal["z"] = cal["gap"] / cal["sigma"]
-    cal.attrs = dict(out.attrs)
-    cal.attrs["site_offset"] = float(offset[-1]) if n else float("nan")
-    cal.attrs["site_scale"] = float(scale[-1]) if n else float("nan")
-    cal.attrs["calibration_contaminated"] = bool(contaminated)
-    return cal
 # ------------------------------------------------------------------ baseline
 
 def _climatology_log(df: pd.DataFrame, window: int) -> np.ndarray:

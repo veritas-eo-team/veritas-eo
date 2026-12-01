@@ -243,7 +243,7 @@ export default function Overview() {
             />
             <Note
               title="Runs on one laptop"
-              body="0.214 ms per location-day, 4.7 MB peak memory, no GPU and no cloud account. The full sweep takes about five minutes."
+              body="0.324 ms per location-day, 4.8 MB peak memory, no GPU and no cloud account. The full sweep takes about seven minutes."
             />
           </div>
         </div>

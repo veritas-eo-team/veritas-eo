@@ -156,3 +156,18 @@ Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
   speed, not correctness).
 - Production build of `web/` succeeds; all six routes return 200 from `next start`, logos served
   as `image/png`, `Team QUEEN · IEEE ISSATM SB` present in the rendered HTML.
+
+## Already done (1 Dec 2026, MSI)
+
+- Re-ran the whole batch after the section 2 detector upgrades (calibration hardening, clear-day
+  gated step test, long-horizon bias). Every benchmark, LORO, baseline and red-team number
+  reproduced the 30 Nov tables digit for digit, so no results text moved. `config/tuned.yaml`
+  changed only by the writer's canonical block order, the added `long_bias.phi`, and the dropped
+  `clear_day_gate`, which belongs to `settings.yaml` and stays `false` there.
+- Cost did move: 0.214 → 0.324 ms per location-day, 4.7 → 4.8 MB peak. `calibrate_site` now
+  screens its reference window with a `ruptures` PELT fit, once per call. A/B on one 731-day
+  clean frame, each side timed three times and medianed: 0.057 ms/day at `3a26e12`, 0.081 with
+  the screen, i.e. +24 ms per fit. That 1.4x ratio is the same one the 0.214 → 0.324 batch shows
+  (1.5x), as does the wall clock (300 → 445 s), so the screen is the whole regression. Reported
+  rather than optimised: a year of daily data still costs under 120 ms. Caching the screen per
+  site would remove most of it if it ever matters.
