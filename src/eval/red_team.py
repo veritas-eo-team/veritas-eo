@@ -11,13 +11,21 @@ oracle: every candidate attack is run through the real pipeline before it is cho
    longest horizon for each sensor class, i.e. how much a looser calibration tolerance
    lets an inflating attacker hide. Every bias percentage is reported with bias-days,
    the integral of |bias| dt before the alarm.
+4. Optional coordinated edit (--coordinated): the same envelope and greedy attacker applied
+   to `target`, every `nb_*` and (variant `all`) every `ctx_*` at once. The context model's
+   predictors then move with its target and the physical checks compare the lie with itself;
+   Sentinel-2 columns are left honest because they are not the site's sensor feed. The
+   difference from the sensor-only envelope is the cost of trusting context that is not
+   independently witnessed.
 
 Each site uses the first start date whose clean run has no alarm in the window, so
 natural false alarms are never counted as "detecting" the attacker.
 
 python -m src.eval.red_team [--quick] [--down] [--sensor-classes GRIDDED CIMC_A CIMC_B]
+                             [--coordinated]
 Writes results/red_team/{envelope.csv, greedy.csv, tolerance_sensitivity.csv,
-envelope.png, greedy_paths.png, summary.md}.
+coordinated_envelope.csv, coordinated_greedy.csv, envelope.png, greedy_paths.png,
+summary.md}.
 """
 from __future__ import annotations
 
@@ -38,10 +46,17 @@ log = get_logger(__name__)
 
 HORIZONS: tuple[int, ...] = (30, 90, 180)
 MAX_SIZE = 0.5
+MAX_SIZE_COORD = 1.0   # the coordinated edit is measured to the cap before calling it unbounded
 BISECT_STEPS = 8
 BLOCK_DAYS = 7
 GREEDY_STEPS = 7
 START_CANDIDATES: tuple[str, ...] = ("03-01", "04-01", "05-01", "02-01")
+# column groups an attacker can rewrite together with the target, and how to find them
+EDIT_PREFIXES: dict[str, str] = {"nb": "nb_", "ctx": "ctx_"}
+COORDINATION: dict[str, tuple[str, ...]] = {
+    "nb": ("target", "nb"),
+    "all": ("target", "nb", "ctx"),
+}
 
 
 class Oracle:
@@ -61,15 +76,31 @@ class Oracle:
         self.horizon = int(horizon)
         self.runs = 0
 
-    def first_alarm(self, mult: Any) -> int | None:
+    def edited_columns(self, edit: Sequence[str]) -> list[str]:
+        """Frame columns an edit touches: a column name, or 'nb'/'ctx' for every such column."""
+        out: list[str] = []
+        for name in edit:
+            prefix = EDIT_PREFIXES.get(name)
+            if prefix is None:
+                out.append(name)
+            else:
+                out.extend(c for c in self.df.columns if c.startswith(prefix))
+        return [c for c in out if c in self.df.columns]
+
+    def first_alarm(self, mult: Any, edit: Sequence[str] = ("target",)) -> int | None:
         """Days from the start to the first verify/quarantine, or None if none in the window.
 
-        mult: scalar or array (one value per day from the start), applied to the clean target.
+        mult: scalar or array (one value per day from the start), applied from the start on
+        to every column `edit` names. The default scales the target alone (an attacker who
+        owns only the site's sensor); ("target", "nb", "ctx") is the coordinated edit, where
+        the neighbours and the other variables rise with it.
         """
-        t = self.clean.copy()
-        t[self.pos:] = t[self.pos:] * np.asarray(mult, dtype=float)
+        m = np.asarray(mult, dtype=float)
         df = self.df.copy()
-        df["target"] = t
+        for col in self.edited_columns(edit):
+            v = df[col].to_numpy(dtype=float).copy()
+            v[self.pos:] = v[self.pos:] * m
+            df[col] = v
         res = run_pipeline(df, self.model, self.cfg)
         self.runs += 1
         hits = np.flatnonzero(res["action"].isin(ALARM_ACTIONS).to_numpy()[self.pos:])
@@ -98,14 +129,15 @@ def config_for_sensor_class(cfg: Mapping[str, Any], sensor_class: str) -> dict[s
 
 
 def max_undetected(oracle: Oracle, horizon: int, sign: int = 1, cache: dict | None = None,
-                   steps: int = BISECT_STEPS, max_size: float = MAX_SIZE) -> float:
+                   steps: int = BISECT_STEPS, max_size: float = MAX_SIZE,
+                   edit: Sequence[str] = ("target",)) -> float:
     """Largest constant bias (fraction) with no alarm in the first `horizon` days."""
     cache = cache if cache is not None else {}
 
     def hidden(size: float) -> bool:
         key = round(size, 6)
         if key not in cache:
-            cache[key] = oracle.first_alarm(1.0 + sign * size)
+            cache[key] = oracle.first_alarm(1.0 + sign * size, edit)
         fa = cache[key]
         return fa is None or fa >= horizon
 
@@ -122,7 +154,8 @@ def max_undetected(oracle: Oracle, horizon: int, sign: int = 1, cache: dict | No
 
 
 def greedy_attack(oracle: Oracle, horizon: int | None = None, sign: int = 1, block: int = BLOCK_DAYS,
-                  steps: int = GREEDY_STEPS, max_size: float = MAX_SIZE) -> tuple[np.ndarray, int | None]:
+                  steps: int = GREEDY_STEPS, max_size: float = MAX_SIZE,
+                  edit: Sequence[str] = ("target",)) -> tuple[np.ndarray, int | None]:
     """Week-by-week largest hidden bias. Returns (bias per day, day caught or None)."""
     n = int(horizon or oracle.horizon)
     mult = np.ones(len(oracle.clean) - oracle.pos)
@@ -133,7 +166,7 @@ def greedy_attack(oracle: Oracle, horizon: int | None = None, sign: int = 1, blo
         def hidden(size: float) -> bool:
             m = mult.copy()
             m[b0:b1] = 1.0 + sign * size
-            fa = oracle.first_alarm(m)
+            fa = oracle.first_alarm(m, edit)
             return fa is None or fa >= b1
 
         if not hidden(0.0):          # earlier weeks already give the attacker away
@@ -205,6 +238,36 @@ def md(df: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def coordinated_section(cenv: pd.DataFrame, cgreedy: pd.DataFrame, env: pd.DataFrame,
+                        greedy: pd.DataFrame, longest: int,
+                        horizons: Sequence[int]) -> list[str]:
+    """Markdown for the coordinated edit, beside the sensor-only baseline."""
+    med = cenv.pivot_table(index="variant", columns="horizon_days", values="max_hidden_bias")
+    cols = [h for h in horizons if h in med.columns]
+    base = env[env["direction"] == "up"].groupby("horizon_days")["max_hidden_bias"].median()
+    lines = ["## Coordinated edit: the lie moves the context with it", "",
+             "The same attacker scales `target`, every `nb_*` and (variant `all`) every `ctx_*`",
+             "by one factor, so the context model's predictors move with its target and the",
+             "physical checks compare the lie with itself. Sentinel-2 stays honest: it is not",
+             "the site's sensor feed.", "",
+             "Largest constant upward bias that stays hidden:", "",
+             "| edit | " + " | ".join(f"{h} days" for h in cols) + " |",
+             "|---|" + "---|" * len(cols),
+             "| sensor only | " + " | ".join(f"{float(base.get(h, np.nan)):.1%}" for h in cols) + " |"]
+    for variant in med.index:
+        lines.append(f"| {variant} | " + " | ".join(
+            f"{float(med.loc[variant, h]):.1%}" for h in cols) + " |")
+    if (cenv["max_hidden_bias"] >= MAX_SIZE_COORD - 1e-9).any():
+        lines += ["", f"A value at the {MAX_SIZE_COORD:.0%} bisection cap means the attacker was "
+                      "still hidden at every size tested, not that the envelope stops there."]
+    if not cgreedy.empty:
+        gm = cgreedy.groupby("variant")["bias_mean"].median()
+        hm = float(greedy[greedy["direction"] == "up"]["bias_mean"].median())
+        lines += ["", f"Greedy weekly attacker, median of the mean hidden bias over {longest} days: "
+                      f"sensor only {hm:.1%}; " + "; ".join(f"{k} {v:.1%}" for k, v in gm.items()) + ".", ""]
+    return lines
+
+
 # ------------------------------------------------------------------ main
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -218,6 +281,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--quick", action="store_true", help="two sites, horizons 30 and 90")
     ap.add_argument("--sensor-classes", nargs="*", choices=list(SENSOR_CLASSES), metavar="CLASS",
                     help="also sweep the clear-sky tolerance floor (e.g. GRIDDED CIMC_A CIMC_B)")
+    ap.add_argument("--coordinated", action="store_true",
+                    help="also measure a coordinated edit (target + neighbours [+ other variables])")
     a = ap.parse_args(argv)
 
     model = ContextModel.load()
@@ -229,6 +294,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     t0 = time.perf_counter()
 
     env_rows, greedy_rows, sense_rows, paths = [], [], [], {}
+    cenv_rows, cgreedy_rows = [], []
     for site in sites:
         frame = load(site, cfg)
         oracle = clean_oracle(frame, model, cfg, longest)
@@ -252,6 +318,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                                 "bias_final": float(abs(bias[-1])),
                                 "bias_days": bias_days(bias, caught),
                                 "caught_day": "never" if caught is None else caught})
+        for variant, edit in (list(COORDINATION.items()) if a.coordinated else []):
+            for h in horizons:
+                size = max_undetected(oracle, h, 1, {}, edit=edit, max_size=MAX_SIZE_COORD)
+                cenv_rows.append({"site": site, "start": oracle.start.date(), "variant": variant,
+                                  "horizon_days": h, "max_hidden_bias": size,
+                                  "bias_days": float(size * h)})
+            bias, caught = greedy_attack(oracle, longest, 1, edit=edit, max_size=MAX_SIZE_COORD)
+            cgreedy_rows.append({"site": site, "variant": variant, "days": longest,
+                                 "bias_mean": float(np.mean(np.abs(bias))),
+                                 "bias_max": float(np.max(np.abs(bias))),
+                                 "bias_final": float(abs(bias[-1])),
+                                 "bias_days": bias_days(bias, caught),
+                                 "caught_day": "never" if caught is None else caught})
         if a.sensor_classes:
             for cls in a.sensor_classes:
                 o = clean_oracle(frame, model, config_for_sensor_class(cfg, cls), longest)
@@ -271,6 +350,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     sense = pd.DataFrame(sense_rows)
     env.to_csv(out / "envelope.csv", index=False)
     greedy.to_csv(out / "greedy.csv", index=False)
+    cenv, cgreedy = pd.DataFrame(cenv_rows), pd.DataFrame(cgreedy_rows)
+    if not cenv.empty:
+        cenv.to_csv(out / "coordinated_envelope.csv", index=False)
+        cgreedy.to_csv(out / "coordinated_greedy.csv", index=False)
     if not sense.empty:
         sense.to_csv(out / "tolerance_sensitivity.csv", index=False)
     if not env.empty:
@@ -301,6 +384,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         med = sense.groupby("sensor_class")["max_hidden_bias"].median().reindex(spivot.columns)
         lines += ["", "Median across sites: " + ", ".join(
             f"{c} {v:.1%} ({float(v) * longest:.2f} bias-days over {longest} days)" for c, v in med.items()), ""]
+    if not cenv.empty:
+        lines += coordinated_section(cenv, cgreedy, env, greedy, longest, horizons)
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")
 
     print()
@@ -312,6 +397,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"upward envelope by sensor class ({longest} days):")
         print(sense.pivot_table(index="site", columns="sensor_class",
                                 values="max_hidden_bias").to_string(float_format=lambda v: f"{v:.1%}"))
+    if not cenv.empty:
+        print()
+        print("coordinated edit, largest hidden upward bias (median across sites):")
+        print(cenv.pivot_table(index="variant", columns="horizon_days",
+                               values="max_hidden_bias").to_string(float_format=lambda v: f"{v:.1%}"))
     print(f"\ndone in {time.perf_counter() - t0:.0f} s; wrote results/red_team/")
     return 0
 
