@@ -147,15 +147,18 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
       one sentence refreshed from `results/per_scenario.csv`: the +2.7% adaptive step is now caught
       on day 94-221 at Abidjan, by day 65 at Lyon and by day 15 at the sunny sites (the old note
       said "Abidjan day 209, sunny sites day 1-9"). Its variant table was not re-measured.
-- [ ] Run `python scripts/measure_replay_noise.py` on the MSI so the README's 88% / 28%
-      short-replay figures cite a committed `results/replay_noise/` table instead of an ad-hoc
-      run. *First real run (1 Dec, 5 test locations, 3 seeds) is not quotable:* it pinned the
-      attack start to 1 February, so every run in a cell shared one start date. Caught rates
-      were 3 d 60/40/40%, 5 d 80/60/60%, 7 d 100/80/80% at noise 0/0.5/1%, with 1 clean alarm
-      episode over 5 windows — all below the sweep's 88% (3 d, exact) and 96% (7 d, noisy),
-      because the sweep draws the start inside the attack window per seed (5 seeds × 5
-      locations) and the harness did not. The harness now passes `window_start`/`window_end`
-      to `inject` and derives its window from the returned start, so re-run before quoting.
+- [x] **Replay detection vs copy length and sensor noise.** `results/replay_noise/`
+      (committed from the MSI, `859e582`) sweeps copy length 3/5/7 days against noise
+      0/0.5/1% on the 5 test locations, 3 seeds per cell, at benchmark start dates:
+      3 d 80/20/20%, 5 d 100/40/40%, 7 d 100/93/87%, median delay 1-4 days, per_run.csv the
+      per-run record. It agrees with the sweep's own `sweep_replay` rows within sampling
+      (`results/per_scenario.csv`, n = 25 per cell: 3 d 88/28/28%, 7 d 100/96/96%): 12/15 vs
+      22/25, 3/15 vs 7/25, 14/15 vs 24/25 caught, so the README's 88% / 28% / 96% stand and
+      now point at a committed table. The first run (1 Dec) pinned the attack start to
+      1 February and its 60/40% figures are superseded by this one. One clean alarm episode
+      over 5 clean windows is above the quoted 0.033 per location-year, but on a single event
+      that interval is roughly 0.005-0.65, so the 25-scenario clean cells remain the better
+      estimate and the small sample does not establish a regression.
 - [ ] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
       slides, not a report. The MSI-independent parts (problem framing, architecture, dataset
       provenance, the six console routes) can be drafted before the numbers land; every number in

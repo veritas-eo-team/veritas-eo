@@ -90,7 +90,7 @@ Unseen test locations (5 sites × 20 seeds per attack), test year 2024. Full tab
 
 The same attacks on the 18 train locations in the unseen year 2024: all caught, median delays of 3, 15 and 2 days.
 
-**Evasion.** Every upward step from +3% is caught. Downward steps are harder (−3%: 40% caught, −8%: 84%, −12%: 92%). Slower, smaller drifts are caught later: 5% over 180 days after a median of 37 days. Adding noise to a 7-day replay to defeat exact matching still leaves 96% caught. Three-day replays are caught 88% of the time while the copy is exact, but 0.5% noise defeats the short-scale match and drops that to 28%.
+**Evasion.** Every upward step from +3% is caught. Downward steps are harder (−3%: 40% caught, −8%: 84%, −12%: 92%). Slower, smaller drifts are caught later: 5% over 180 days after a median of 37 days. Adding noise to a 7-day replay to defeat exact matching still leaves 96% caught. Three-day replays are caught 88% of the time while the copy is exact, but 0.5% noise defeats the short-scale match and drops that to 28% (a separate 5-site check, [`results/replay_noise/`](results/replay_noise/summary.md), agrees within sampling).
 
 | Catch rate by step size | Delay by drift speed |
 |---|---|
@@ -253,7 +253,7 @@ results/         benchmark outputs
 - **Cloudy tropical sites are slow.** At the test site abidjan, a 12% step takes a median of about six weeks to alarm, and a 2.7% step about five months.
 - **Downward bias is harder.** The clear-sky check only sees inflated values; deflation relies on the statistical detectors and is caught later.
 - **A patient upward lie survives.** A bias kept under the drift threshold never accumulates into a violation: the largest constant upward bias that stays hidden for 180 days is 0.0% at the median of the 5 test sites (range 0.0–2.3%), and a week-by-week greedy attacker holds a 12.7% mean upward bias at lyon for 180 days without an alarm, or 9.8% downward at pergamino. Four of the ten greedy runs were caught (days 7, 42, 56 and 140).
-- **Noisy short replays.** 3-day copies are caught 88% of the time when exact, but 0.5% noise defeats the short-scale match and drops that to 28%.
+- **Noisy short replays.** 3-day copies are caught 88% of the time when exact, but 0.5% noise defeats the short-scale match and drops that to 28% (5-site check: [`results/replay_noise/`](results/replay_noise/summary.md)).
 - **Replay per-day precision is low** (0.67 on the unseen sites, 0.87 on the train sites in the unseen year): an alarm persists for a few days after the copied week ends. Per-episode precision is 0.90 and 1.00.
 - **Drift attribution is weak.** Catching a drift is reliable, naming its start is not: exact start accuracy is 5% on the test sites and 7% on the train sites in the unseen year, rising to 11% when a 30-day tolerance is allowed, against 96% for steps. The fusion layer is the weak link, not the drift detector.
 - **Gridded data as the sensor.** NASA POWER plays the role of the in-situ stream; on a real ground station the context model would be less accurate and the clear-sky check would need a tolerance. `consistency.sensor_class` sets that tolerance as a floor (2% or 5% for a pyranometer calibration class) rather than a tuning choice; the measured envelope is in [`docs/experiments/red_team.md`](docs/experiments/red_team.md).
