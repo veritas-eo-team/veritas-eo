@@ -3,17 +3,10 @@ step:
   phi: 0.1632
   k: 1.0619
   h: 30.0
-  clear_day_gate: false
 drift:
   phi: 0.1632
   L: 10.0
   t_thr: 8.0
-long_bias:
-  window_years: 1.0
-  neighbor_mean_weight: 0.5
-  tolerance: 5.0
-  min_baseline_days: 90
-  min_window_days: 180
 replay:
   near_thr: 0.9
 consistency:
@@ -22,6 +15,13 @@ consistency:
   clearsky_floor: 0.0
   min_violations: 2
   cloud_min_violations: 6
+long_bias:
+  window_years: 1.0
+  neighbor_mean_weight: 0.5
+  tolerance: 5.0
+  min_baseline_days: 90
+  min_window_days: 180
+  phi: 0.1632435476079769
 fusion:
   shape_penalty: 0.01
   shape_min_ramp: 5

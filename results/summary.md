@@ -80,8 +80,8 @@ Measured step detection limit (>= 50% caught): 3%; adaptive attacker uses 0.9 x 
 
 ## Cost
 
-- median 0.214 ms per location-day (2453 runs)
-- peak traced memory 4.7 MB (clean runs, tracemalloc)
+- median 0.324 ms per location-day (2453 runs)
+- peak traced memory 4.8 MB (clean runs, tracemalloc)
 
 ## System
 
