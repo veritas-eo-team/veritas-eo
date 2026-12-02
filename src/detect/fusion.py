@@ -13,8 +13,9 @@ Both modes: an exact replay or a stuck run forces p >= 0.99 (column `forced`).
 attack_type (causal, per day): "stuck" / "replay" if those fired; otherwise, when a
 step, drift or consistency score reaches LABEL_LEVEL, the gap is fitted as a step and
 as a ramp from an anchor fixed when the alarm episode starts (the earliest detector
-start estimate, but at least `lookback` days back) and the better shape wins; else
-"none". The shape settings (penalty, minimum ramp length, lookback) come from config
+start estimate, or `lookback` days back when neither detector has one) to the current
+day, and the better shape wins; else "none". The fit has to reach the current day: a
+ramp is only distinguishable from a step by the days it has already spent rising. The shape settings (penalty, minimum ramp length, lookback) come from config
 fusion.shape_penalty / shape_min_ramp / shape_lookback (tuned on train data).
 """
 from __future__ import annotations
@@ -158,14 +159,21 @@ def attack_types(det: pd.DataFrame, scores: pd.DataFrame | None = None, penalty:
             continue
         if anchor is None:
             starts = [d for d in (step_est[i], drift_est[i]) if not pd.isna(d) and d <= end]
-            anchor = min(starts + [end - pd.Timedelta(days=int(lookback))])
+            # The attack began at the earliest detector estimate. Flooring the anchor at
+            # end - lookback (as this did) pointed the fit at the pre-attack period
+            # whenever the alarm came late, which is why every drift was typed as a step.
+            anchor = min(starts) if starts else end - pd.Timedelta(days=int(lookback))
+            anchor = max(anchor, end - pd.Timedelta(days=MAX_SHAPE_DAYS))
         if gap is None:
             labels[i] = "step"
             continue
+        # The window must reach today: a ramp is only distinguishable from a step by the
+        # days it has spent rising. Keep the old trailing-edge quantisation (so a long
+        # episode is refitted weekly) but measure the span from the anchor to today.
         span = (end - anchor).days
+        end_eff = end
         if span > DAILY_SHAPE_DAYS:
-            span = min(span - span % RECLASSIFY_EVERY, MAX_SHAPE_DAYS)
-        end_eff = anchor + pd.Timedelta(days=span)
+            end_eff = end - pd.Timedelta(days=span % RECLASSIFY_EVERY)
         key = (anchor, end_eff)
         if key not in cache:
             cache[key] = classify_shape(gap, anchor, end_eff, min_ramp_days=int(min_ramp_days), penalty=float(penalty))
