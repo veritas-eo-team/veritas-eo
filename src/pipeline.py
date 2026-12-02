@@ -110,6 +110,7 @@ def _c5_est_start(index: pd.DatetimeIndex, action: np.ndarray, attack_type: np.n
         "drift": ("drift", "step", "consistency"),
         "replay": ("replay",),
         "stuck": ("replay",),
+        "censor": ("missing",),
         "none": (),
     }
     values: list[Any] = [pd.NaT] * len(index)
@@ -180,15 +181,17 @@ def run_pipeline(df: pd.DataFrame, model: ContextModel | None = None,
     det = pd.DataFrame({
         "step_score": s_out["score"], "drift_score": d_out["score"],
         "replay_score": r_out["score"], "consistency_score": c_out["score"],
-        "replay_exact": r_out["exact"], "stuck": r_out["stuck"], "gap": gap,
-        "step_est_start": step_est, "drift_est_start": drift_est,
+        "replay_exact": r_out["exact"], "stuck": r_out["stuck"],
+        "missing": r_out["missing"], "missing_start": r_out["missing_start"],
+        "gap": gap, "step_est_start": step_est, "drift_est_start": drift_est,
     }, index=index)
     fused = fuse(det, cfg)
     decided = decide(fused.assign(gap=gap.to_numpy()), cfg)
 
     est_start = _c5_est_start(
         index, decided["action"].to_numpy(), fused["attack_type"].to_numpy(),
-        {"step": step_est, "drift": drift_est, "consistency": cons_est, "replay": replay_est},
+        {"step": step_est, "drift": drift_est, "consistency": cons_est, "replay": replay_est,
+         "missing": det["missing_start"]},
     )
     out = pd.DataFrame({
         "target": df["target"].astype(float),

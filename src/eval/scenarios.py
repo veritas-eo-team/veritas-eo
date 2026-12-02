@@ -23,8 +23,9 @@ STANDARD: dict[str, dict[str, Any]] = {
     "step": {"size": 0.12},
     "drift": {"size": 0.15, "duration": 60},
     "replay": {"duration": 7},
+    "censor": {"duration": 30},
 }
-DEFAULT_ATTACKS: tuple[str, ...] = ("none", "step", "drift", "replay")
+DEFAULT_ATTACKS: tuple[str, ...] = ("none", "step", "drift", "replay", "censor")
 SWEEP_STEP_SIZES = (-0.20, -0.12, -0.08, -0.05, -0.03, 0.03, 0.05, 0.08, 0.12, 0.16, 0.20)
 SWEEP_DRIFT_SIZES = (0.05, 0.10, 0.15, 0.25)
 SWEEP_DRIFT_DURATIONS = (7, 30, 60, 120, 180)

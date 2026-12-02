@@ -22,7 +22,12 @@ natural repeats.
 
 Stuck: a run of >= stuck_run identical (rounded) values.
 
-score = max(2.0 if exact, near score, 2.0 if stuck); alarm = score >= 1.
+Censoring: a run of >= missing_run deleted (NaN) target values. Deleting is the one
+attack the other signals cannot see: every score is built from differences, and a
+missing day has nothing to compare. A gap longer than natural missingness therefore
+scores as hard evidence, and a substituted value would already trip the stuck test.
+
+score = max(2.0 if exact, near score, 2.0 if stuck, 2.0 if censored); alarm = score >= 1.
 near score = near / near_thr * min(disagreement / disagree_thr, 1), capped at 0.99 when
 the context does not disagree. All signals are causal; NaN days score 0.
 
@@ -50,14 +55,16 @@ DEFAULTS: dict[str, Any] = {
     "near_thr": 0.8,
     "disagree_thr": 2.0,
     "stuck_run": 5,
+    "missing_run": 10,
     "min_window_std": 0.02,
     "std_window": 30,
     "span_tol": 0.02,
 }
-INT_KEYS = ("m", "decimals", "stuck_run", "std_window")
+INT_KEYS = ("m", "decimals", "stuck_run", "missing_run", "std_window")
 FLOAT_KEYS = ("near_thr", "disagree_thr", "min_window_std", "span_tol")
 EXACT_SCORE = 2.0
 STUCK_SCORE = 2.0
+MISSING_SCORE = 2.0
 NO_DISAGREE_CAP = 0.99
 CHUNK = 256
 
@@ -81,6 +88,8 @@ def merge_params(params: Mapping[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError("replay.m_scales entries must be at least 2")
     if merged["stuck_run"] < 2:
         raise ValueError("replay.stuck_run must be at least 2")
+    if merged["missing_run"] < 2:
+        raise ValueError("replay.missing_run must be at least 2")
     if not 0.0 < merged["near_thr"] <= 1.0:
         raise ValueError("replay.near_thr must be in (0, 1]")
     if merged["disagree_thr"] <= 0:
@@ -183,6 +192,22 @@ def stuck_runs(x: np.ndarray, decimals: int, run: int) -> tuple[np.ndarray, np.n
         prev = v
         length[i] = count
         start[i] = s
+    return length >= run, start
+
+
+def missing_runs(x: np.ndarray, run: int) -> tuple[np.ndarray, np.ndarray]:
+    """(missing[n], run start position[n]): True once >= `run` NaN values in a row."""
+    n = len(x)
+    length = np.zeros(n, dtype=int)
+    start = np.arange(n)
+    count = 0
+    for i, v in enumerate(np.asarray(x, dtype=float).tolist()):
+        if v == v:
+            count = 0
+            continue
+        count += 1
+        length[i] = count
+        start[i] = i - count + 1
     return length >= run, start
 
 
@@ -297,8 +322,15 @@ def detect(target: pd.Series, z: pd.Series | None = None, params: Mapping[str, A
     stuck, run_start = stuck_runs(x, p["decimals"], p["stuck_run"])
     score = np.maximum(score, np.where(stuck, STUCK_SCORE, 0.0))
     score[np.isnan(x)] = 0.0
+    # censoring: the scores above cannot see a deleted day, so a gap longer than natural
+    # missingness is scored as hard evidence after the plain-NaN reset above.
+    missing, gap_start = missing_runs(x, p["missing_run"])
+    score = np.maximum(score, np.where(missing, MISSING_SCORE, 0.0))
     alarm = score >= 1.0
+    idx_np = index.to_numpy()
+    missing_start = pd.Series(np.where(missing, idx_np[gap_start], np.datetime64("NaT")), index=index)
     out = pd.DataFrame({"score": score, "alarm": alarm, "exact": exact, "stuck": stuck,
+                        "missing": missing, "missing_start": missing_start,
                         "m_matched": m_matched}, index=index)
 
     est_start = source_start = source_end = copy_end = None
@@ -312,6 +344,8 @@ def detect(target: pd.Series, z: pd.Series | None = None, params: Mapping[str, A
             est_pos, src_pos = a - match_m + 1, int(exact_src[a])
         elif stuck[a]:
             match, est_pos, src_pos = "stuck", int(run_start[a]), None
+        elif missing[a]:
+            match, est_pos, src_pos = "missing", int(gap_start[a]), None
         else:
             match, match_m = "near", int(m_matched[a]) or p["m"]
             est_pos = a - match_m + 1
@@ -319,6 +353,12 @@ def detect(target: pd.Series, z: pd.Series | None = None, params: Mapping[str, A
         est_start = index[max(est_pos, 0)]
         if match == "stuck":
             last = _stuck_end(x, a, p["decimals"])
+            copy_end = index[last]
+            span_days = int(last - est_pos + 1)
+        elif match == "missing":
+            last = a
+            while last + 1 < n and np.isnan(x[last + 1]):
+                last += 1
             copy_end = index[last]
             span_days = int(last - est_pos + 1)
         elif src_pos is not None and src_pos >= 0:

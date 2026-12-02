@@ -13,6 +13,7 @@ Attacks
           on the copied values (0.01 means x (1 + N(0, 0.01)))
   spike   x (1 + size) for `duration` days                     [size 0.5, duration 1]
   stuck   the start-day value held for `duration` days         [duration 7]
+  censor  the values are deleted (NaN) for `duration` days     [duration 30]
 
 Smart attacks: adaptive_step() stays just under a known detection limit;
 slow_ramp() is a drift over a very long duration.
@@ -33,9 +34,9 @@ from src.common import PATHS, get_logger
 
 log = get_logger(__name__)
 
-ATTACKS: tuple[str, ...] = ("none", "step", "drift", "replay", "spike", "stuck")
+ATTACKS: tuple[str, ...] = ("none", "step", "drift", "replay", "spike", "stuck", "censor")
 DEFAULT_SIZE: dict[str, float] = {"step": 0.12, "drift": 0.15, "spike": 0.5}
-DEFAULT_DURATION: dict[str, int] = {"drift": 60, "replay": 7, "spike": 1, "stuck": 7}
+DEFAULT_DURATION: dict[str, int] = {"drift": 60, "replay": 7, "spike": 1, "stuck": 7, "censor": 30}
 REPLAY_SOURCES: tuple[str, ...] = ("lastyear", "recent", "random")
 LASTYEAR_LAG = 365
 
@@ -215,6 +216,11 @@ def inject(
         end = n - 1
     elif attack == "spike":
         out[s:s + dur] = x[s:s + dur] * (1.0 + size_value)
+        end = s + dur - 1
+    elif attack == "censor":
+        # deletion rather than corruption: the day is present in the index but its
+        # value is gone, which is what a station that stops reporting looks like.
+        out[s:s + dur] = np.nan
         end = s + dur - 1
     elif attack == "stuck":
         held = _held_value(x, s)

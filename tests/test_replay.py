@@ -33,9 +33,10 @@ def shifted_replay(target: pd.Series):
 
 def test_output_contract(target):
     out = replay.detect(target, clean_z(target.index))
-    assert list(out.columns) == ["score", "alarm", "exact", "stuck", "m_matched"]
+    assert list(out.columns) == ["score", "alarm", "exact", "stuck", "missing",
+                                "missing_start", "m_matched"]
     assert out.index.equals(target.index)
-    for col in ("alarm", "exact", "stuck"):
+    for col in ("alarm", "exact", "stuck", "missing"):
         assert out[col].dtype == bool
     assert np.issubdtype(out["m_matched"].dtype, np.integer)
     assert (out.loc[~out["alarm"], "m_matched"] >= 0).all()
@@ -130,13 +131,25 @@ def test_causality_prefix(target):
         pd.testing.assert_frame_equal(part, full.iloc[:t])
 
 
-def test_nan_days_never_alarm(target):
+def test_short_nan_runs_never_alarm(target):
     x = target.copy()
-    x.iloc[500:520] = np.nan
+    x.iloc[500:520] = np.nan  # longer than missing_run, so this one is censoring
     out = replay.detect(x, clean_z(x.index))
-    assert (out["score"].iloc[500:520] == 0).all()
-    empty = pd.Series(np.nan, index=target.index[:50])
-    assert not replay.detect(empty, None)["alarm"].any()
+    assert (out["score"].iloc[500:509] == 0).all()
+    short = pd.Series(np.nan, index=target.index[:5])
+    assert not replay.detect(short, None)["alarm"].any()
+
+
+def test_deleted_stretch_alarms_as_censoring(target):
+    x = target.copy()
+    x.iloc[400:430] = np.nan
+    out = replay.detect(x, clean_z(x.index))
+    run = replay.DEFAULTS["missing_run"]
+    first = x.index[400 + run - 1]
+    assert not out.loc[: first - DAY, "alarm"].any()
+    assert out.loc[first: x.index[429], "alarm"].all()
+    assert out.loc[first, "missing"] and out.attrs["match"] == "missing"
+    assert out.attrs["est_start"] == x.index[400]
 
 
 def test_works_without_z_and_on_short_series(target):

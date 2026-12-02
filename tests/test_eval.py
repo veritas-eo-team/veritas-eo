@@ -137,7 +137,7 @@ def test_calibration():
 
 def test_make_scenarios_counts_and_windows():
     scns = scenarios.make_scenarios("test", n_seeds=3, cfg=CFG, locations=["a", "b"])
-    assert len(scns) == 2 * (1 + 3 * 3)
+    assert len(scns) == 2 * (1 + 3 * 4)
     assert {s["window_start"] for s in scns} == {"2024-02-01"}
     assert {s["window_end"] for s in scns} == {"2024-09-30"}
     assert len({s["id"] for s in scns}) == len(scns)

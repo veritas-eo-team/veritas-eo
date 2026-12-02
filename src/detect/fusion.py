@@ -10,7 +10,8 @@ lr mode:    LogisticRegression on the four scores and their causal 7-day maxima,
             loaded from models/fusion.joblib (falls back to rules if the file is missing).
 Both modes: an exact replay or a stuck run forces p >= 0.99 (column `forced`).
 
-attack_type (causal, per day): "stuck" / "replay" if those fired; otherwise, when a
+attack_type (causal, per day): "censor" if the target is in a deleted stretch, "stuck" /
+"replay" if those fired; otherwise, when a
 step, drift or consistency score reaches LABEL_LEVEL, the gap is fitted as a step and
 as a ramp from an anchor fixed when the alarm episode starts (the earliest detector
 start estimate, or `lookback` days back when neither detector has one) to the current
@@ -139,6 +140,7 @@ def attack_types(det: pd.DataFrame, scores: pd.DataFrame | None = None, penalty:
     labels = np.full(n, "none", dtype=object)
     stuck = _flag(det, "stuck")
     exact = _flag(det, "replay_exact")
+    censored = _flag(det, "missing")
     alarm = {c: scores[c].to_numpy() >= (1.0 if c == "replay_score" else LABEL_LEVEL) for c in SCORE_COLUMNS}
     step_est = _dates(det, "step_est_start")
     drift_est = _dates(det, "drift_est_start")
@@ -147,6 +149,11 @@ def attack_types(det: pd.DataFrame, scores: pd.DataFrame | None = None, penalty:
     anchor = None
 
     for i in range(n):
+        if censored[i]:
+            # a deleted stretch is typed before any shape test: there is no value to fit
+            labels[i] = "censor"
+            anchor = None
+            continue
         if stuck[i]:
             labels[i] = "stuck"
             continue
@@ -206,7 +213,7 @@ def fuse(det: pd.DataFrame, cfg: Mapping[str, Any] | None = None, lr_model: Pipe
     else:
         p = rules_probability(scores, slope)
 
-    forced = _flag(det, "replay_exact") | _flag(det, "stuck")
+    forced = _flag(det, "replay_exact") | _flag(det, "stuck") | _flag(det, "missing")
     p = np.where(forced, np.maximum(p, FORCED_P), p)
     p = np.clip(np.nan_to_num(p, nan=0.0), 0.0, 1.0)
     labels = attack_types(det, scores, **shape_params(section))
