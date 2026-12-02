@@ -172,12 +172,12 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
       over 5 clean windows is above the quoted 0.033 per location-year, but on a single event
       that interval is roughly 0.005-0.65, so the 25-scenario clean cells remain the better
       estimate and the small sample does not establish a regression.
-- [ ] **The reproducibility reference is stale.** `results/reference/benchmark_table.csv` is the
-      13 Nov table (13 columns, `fa_per_location_year` 0.998); the current table has 16 columns, so
-      `scripts/check_results.py` stops at "Columns differ" and `scripts/verify_submission.py`
-      reports FAIL on `reference`. Refresh it on the MSI from one fresh rerun, keeping the fresh
-      table as the reference — commands in `docs/REPRODUCE.md` §4. Do not copy the current table
-      into `reference/`: that would make the check tautological.
+- [x] **The reproducibility reference was stale.** It held the 13 Nov table (13 columns); the
+      current table has 17. Refreshed on the MSI from one fresh rerun (`c40d570`): the rerun was
+      compared with the committed table by `scripts/check_results.py`, came out byte-identical to
+      it (9 rows, 17 columns), and that fresh output replaced the old control. So the control is
+      the rerun's own output, not a copy of the current table, and the check is not tautological.
+      `scripts/verify_submission.py` now reports 5/5. Commands: `docs/REPRODUCE.md` §4.
 - [x] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
       slides, not a report. The deck is built as 16 slides with every number traced to `results/`;
       the live segment is written up in `docs/DEMO.md` (three acts, exact commands, observed

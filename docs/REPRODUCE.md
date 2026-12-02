@@ -74,6 +74,11 @@ The `check_results.py` line must print `[OK] Benchmark matches the reference` be
 is committed: that is the determinism claim being tested, not assumed. `git checkout -- results/`
 puts back the committed figures and `summary.md`, whose cost line is timing-dependent.
 
+Run on 2 Dec 2026 (`c40d570`): the fresh rerun came out byte-identical to the committed table —
+all 9 rows and 17 columns — and that output, not the committed file, is now the control. A later
+`python scripts/verify_submission.py` prints 5/5, so `reference` now tests determinism instead of
+carrying a stale control.
+
 ## 5. What cannot be reproduced from the repository alone
 
 - **Raw downloads** (`data/raw/`) are not committed. `python -m src.data.power --all` and
