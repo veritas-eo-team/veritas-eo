@@ -7,9 +7,10 @@ Test year 2024; attacks start in 2024-02-01..2024-09-30; pipeline warm-up 365 da
 | group | attack | n_scenarios | catch_rate | median_delay_days | attribution_acc | attribution_acc_30d | median_abs_start_error_days | fa_per_location_year | precision | recall | f1 | roc_auc | alarm_episodes | episode_precision | episodes_per_attack | brier |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | test | none | 5 | - | - | - | - | - | 0.200 | 0.000 | - | - | - | 0.200 | 0.000 | - | 0.002 |
-| test | step | 100 | 1.000 | 2.000 | 0.960 | 0.800 | 1.000 | 0.000 | 1.000 | 0.826 | 0.905 | 0.984 | 1.710 | 1.000 | 1.710 | 0.085 |
-| test | drift | 100 | 1.000 | 10.000 | 0.050 | 0.050 | 7.000 | 0.000 | 1.000 | 0.821 | 0.902 | 0.959 | 1.350 | 1.000 | 1.350 | 0.090 |
+| test | step | 100 | 1.000 | 2.000 | 0.960 | 0.870 | 1.000 | 0.000 | 1.000 | 0.826 | 0.905 | 0.984 | 1.710 | 1.000 | 1.710 | 0.085 |
+| test | drift | 100 | 1.000 | 10.000 | 0.060 | 0.240 | 7.000 | 0.000 | 1.000 | 0.821 | 0.902 | 0.959 | 1.350 | 1.000 | 1.350 | 0.090 |
 | test | replay | 100 | 1.000 | 2.000 | 0.790 | 1.000 | 0.000 | 0.244 | 0.670 | 0.703 | 0.686 | 0.907 | 1.220 | 0.897 | 1.220 | 0.009 |
+| test | censor | 100 | 1.000 | 9.000 | - | - | 0.000 | 0.251 | 0.941 | 0.700 | 0.803 | 0.754 | 1.210 | 0.898 | 1.210 | 0.029 |
 | test | adaptive_step | 50 | 1.000 | 4.500 | 1.000 | 0.940 | 5.000 | 0.000 | 1.000 | 0.650 | 0.788 | 0.877 | 1.340 | 1.000 | 1.340 | 0.176 |
 
 ## Unseen year (test year on train locations)
@@ -17,9 +18,10 @@ Test year 2024; attacks start in 2024-02-01..2024-09-30; pipeline warm-up 365 da
 | group | attack | n_scenarios | catch_rate | median_delay_days | attribution_acc | attribution_acc_30d | median_abs_start_error_days | fa_per_location_year | precision | recall | f1 | roc_auc | alarm_episodes | episode_precision | episodes_per_attack | brier |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | unseen_year | none | 18 | - | - | - | - | - | 0.055 | 0.000 | - | - | - | 0.056 | 0.000 | - | 0.001 |
-| unseen_year | step | 360 | 1.000 | 3.000 | 0.958 | 0.881 | 2.000 | 0.000 | 1.000 | 0.907 | 0.952 | 0.993 | 1.381 | 1.000 | 1.381 | 0.051 |
-| unseen_year | drift | 360 | 1.000 | 15.000 | 0.069 | 0.114 | 10.000 | 0.000 | 1.000 | 0.847 | 0.917 | 0.965 | 1.350 | 1.000 | 1.350 | 0.082 |
+| unseen_year | step | 360 | 1.000 | 3.000 | 0.956 | 0.958 | 2.000 | 0.000 | 1.000 | 0.907 | 0.952 | 0.993 | 1.381 | 1.000 | 1.381 | 0.051 |
+| unseen_year | drift | 360 | 1.000 | 15.000 | 0.075 | 0.425 | 10.000 | 0.000 | 1.000 | 0.847 | 0.917 | 0.965 | 1.350 | 1.000 | 1.350 | 0.082 |
 | unseen_year | replay | 360 | 1.000 | 2.000 | 0.828 | 1.000 | 0.000 | 0.003 | 0.871 | 0.690 | 0.770 | 0.924 | 1.003 | 0.999 | 1.003 | 0.008 |
+| unseen_year | censor | 360 | 1.000 | 9.000 | - | - | 0.000 | 0.003 | 1.000 | 0.700 | 0.823 | 0.775 | 1.003 | 0.999 | 1.003 | 0.027 |
 
 ## Step size sweep (catch rate)
 
@@ -80,8 +82,8 @@ Measured step detection limit (>= 50% caught): 3%; adaptive attacker uses 0.9 x 
 
 ## Cost
 
-- median 0.210 ms per location-day (2453 runs)
-- peak traced memory 4.8 MB (clean runs, tracemalloc)
+- median 0.306 ms per location-day (2913 runs)
+- peak traced memory 4.7 MB (clean runs, tracemalloc)
 
 ## System
 
