@@ -244,6 +244,51 @@ unchanged: collect detector changes, one batch, every reported number regenerate
       signal-to-noise figures were not regenerated, since they come from `scripts.measure_long_memory`
       on training data and the context model was not retrained.
 
+## 6. Feature backlog (only if the freeze leaves room)
+
+Extensions that raise the ceiling rather than close a listed limitation. The rules do not change:
+anything reported comes from an MSI batch, and any detector change means one collected retune
+plus regenerated tables. Nothing here is allowed to break a number that already has evidence.
+
+- [ ] **Detection floor: the smallest lie that can hide, per site.** The red team already
+      bisects one shape into the largest-hidden envelope. Turn that into a stated capability
+      boundary: per site, the minimum detectable lie as a function of shape (step, ramp, pulse,
+      replay, censor) and duration, against the shipped detector, plus the cases where a lie is
+      *not* detectable because the witness is not independent (downward at 8-25%, the
+      coordinated edit at 100%). Pure measurement: no detector change, no retune, one batch of
+      bisections. Done when `results/red_team/` carries a floor table and the README quotes it
+      as the system's limit instead of an unlisted gap.
+
+- [ ] **A second protected variable, witnessed by something with memory.** Today the protected
+      series is irradiance only. `GWETTOP` is downloaded and excluded on purpose (it reflects
+      past rain, not today's sky), which makes it a nearly independent witness for
+      `PRECTOTCORR`: a 30-day rain lie leaves soil wetness behind. It shows the pipeline is
+      not one-variable detection and adds a witness with a different failure mode, which is
+      exactly what the downward case lacks (section 3). Cost: new attack family, a second
+      series through `src/attacks/`, `src/eval/scenarios.py` and the metrics, then one batch,
+      so it can change the README tables and figures. Do not start it without MSI time.
+
+- [ ] **Per-detector blame and a counterfactual "why".** When the alarm fires, the console
+      should answer which witness moved (neighbour context, clear-sky ceiling, replay, deletion,
+      cloud consistency) with a contribution breakdown, and what the honest series would have
+      looked like (best unmodified trajectory and residual). The lab has per-day scores; this
+      is the step from scores to audit evidence, and it is the strongest live demo. Done when
+      the console shows both, the contributions are additive and honest (ablation, not a guess),
+      and no reported metric moves.
+
+- [ ] **Attacker co-evolution: search, not just bisection.** The greedy week-by-week
+      attacker (section 3) fixes one bias schedule. Upgrade it to a search over shape and
+      timing against the shipped detector, run in rounds, and report the attacker's best hidden
+      bias-days per round. The curve is the result: where hardening stops helping is where the
+      architecture, not the tuning, is the limit. Cost: experiment and a half, no retune unless
+      it forces a detector change.
+
+- [ ] **Decisions from a false-alarm budget, not a threshold.** The frozen trust cut answers
+      "why 0.75?" Replace the decision layer with a sequential test whose stopping rule comes
+      from a stated budget (for example 0.05 false episodes per location-year), and report the
+      achieved rate. Same detector scores. Cost: a day and it re-presents every alarm-adjacent
+      number, so only if the team is prepared to regenerate the tables again.
+
 ## Already done (30 Nov 2026, laptop)
 
 - Sensor-class floor, its red-team sensitivity sweep and the bias-day metric (section 1);
