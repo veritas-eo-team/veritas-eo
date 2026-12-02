@@ -1,7 +1,7 @@
 # Open work: closing the known limitations
 
 Tracks the work behind each bullet in [README.md § Known limitations](../README.md#known-limitations).
-Ordered by (expected win / risk) under the 5 Dec freeze and the 11 Dec deadline.
+Ordered by (expected win / risk) under the 10 Dec freeze and the 11 Dec deadline.
 
 **Rules for this list.**
 
@@ -141,7 +141,22 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
   noise (0/0.5/1%) and reports catch rate and clean false alarms. The lever that would work is
   a second independent witness, not a looser match: post-deadline.
 
-## 4. Submission and housekeeping
+## 4. Extended window (2–10 Dec)
+
+The freeze moved from 5 Dec to 10 Dec, so one more MSI retune batch is affordable. Rules are
+unchanged: collect detector changes, one batch, every reported number regenerated from it.
+
+- [x] **Calibration screen cache.** The PELT change-point fit in `calibrate_site` is the whole
+      cost regression noted at the foot of this file (0.214 → 0.324 ms per location-day). It
+      depends only on the reference gaps, which every scenario on the same site and history
+      repeats, so the screen is memoised on a digest of those values (not the site name, so a
+      longer history refits). `_reference_screen()` in `src/detect/context_model.py`.
+      *Checked here:* 5 clean sites, cached and uncached calibrated frames identical
+      (`assert_frame_equal`), 0 screen mismatches; 5 sites × 20 calibrations 13.53 s → 4.79 s
+      (135 → 48 ms per calibration, 2.8x). This is a timing probe on the laptop, not the
+      reported cost: the README figure must come from the MSI batch.
+
+## 5. Submission and housekeeping
 
 - [x] MSI retune against the widened grids, then `python -m src.eval.run_benchmark --sweep`.
       30 Nov: tune, benchmark (300 s, 1,098 scenarios), red team and LORO from one session;

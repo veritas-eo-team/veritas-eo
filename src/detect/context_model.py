@@ -21,6 +21,7 @@ CLI: python -m src.detect.context_model --train
 from __future__ import annotations
 
 import argparse
+import hashlib
 import warnings
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -317,6 +318,53 @@ DEFAULT_MIN_REF_DAYS = 30
 SCALE_CLIP = (0.5, 2.0)
 SEASONAL_MIN_DAYS = 300  # valid reference days needed to fit the annual cycle
 
+_SCREEN_CACHE: dict[tuple[str, int, int], tuple[int, bool]] = {}
+_SCREEN_CACHE_MAX = 256
+
+
+def _reference_screen(gref: np.ndarray, min_ref_days: int) -> tuple[int, bool]:
+    """PELT change-point screen on the reference gaps: (ref_start, contaminated).
+
+    A breakpoint is accepted as contamination only when the pre/post medians differ
+    by more than four times the residual spread, so a clean annual sinusoid is left
+    alone and a real level shift is dropped.
+
+    The fit is the most expensive step in calibration and it depends only on the
+    reference gaps, which every scenario on the same site and history repeats. The
+    cache key is a digest of those values, not the site name, so a longer or
+    revised history refits; a repeat call reads the answer back.
+    """
+    m = len(gref)
+    okref = ~np.isnan(gref)
+    if m < 2 * min_ref_days or okref.sum() < 2 * min_ref_days:
+        return 0, False
+    digest = hashlib.blake2b(np.ascontiguousarray(gref, dtype=np.float64).tobytes(),
+                             digest_size=16).hexdigest()
+    key = (digest, m, min_ref_days)
+    hit = _SCREEN_CACHE.get(key)
+    if hit is not None:
+        return hit
+    filled = np.where(okref, gref, float(np.nanmedian(gref[okref])))
+    resid = filled - float(np.nanmedian(filled))
+    spread = float(np.nanmedian(np.abs(resid - np.nanmedian(resid)))) + 1e-9
+    ref_start, contaminated = 0, False
+    try:
+        import ruptures
+        algo = ruptures.Pelt(model="rbf").fit(filled.reshape(-1, 1))
+        bps = [bp for bp in algo.predict(pen=5.0) if 0 < bp < m]
+        if bps:
+            cp = max(bps)
+            if cp >= min_ref_days and (m - cp) >= min_ref_days:
+                d = float(np.nanmedian(filled[cp:])) - float(np.nanmedian(filled[:cp]))
+                if abs(d) > 4.0 * spread:
+                    ref_start, contaminated = cp, True
+    except Exception:
+        pass
+    if len(_SCREEN_CACHE) >= _SCREEN_CACHE_MAX:
+        _SCREEN_CACHE.clear()
+    _SCREEN_CACHE[key] = (ref_start, contaminated)
+    return ref_start, contaminated
+
 
 def _harmonics(index: pd.DatetimeIndex) -> np.ndarray:
     """Columns [1, sin, cos] of the annual cycle for each day."""
@@ -373,26 +421,8 @@ def calibrate_site(
     # alone and a real level-shift is dropped.
     contaminated = False
     ref_start = 0
-    if hardening and m >= 2 * min_ref_days:
-        gref = gap[:m]
-        okref = ~np.isnan(gref)
-        if okref.sum() >= 2 * min_ref_days:
-            filled = np.where(okref, gref, float(np.nanmedian(gref[okref])))
-            resid = filled - float(np.nanmedian(filled))
-            spread = float(np.nanmedian(np.abs(resid - np.nanmedian(resid)))) + 1e-9
-            try:
-                import ruptures
-                algo = ruptures.Pelt(model="rbf").fit(filled.reshape(-1, 1))
-                bps = [bp for bp in algo.predict(pen=5.0) if 0 < bp < m]
-                if bps:
-                    cp = max(bps)
-                    if cp >= min_ref_days and (m - cp) >= min_ref_days:
-                        d = (float(np.nanmedian(filled[cp:])) - float(np.nanmedian(filled[:cp])))
-                        if abs(d) > 4.0 * spread:
-                            ref_start = cp
-                            contaminated = True
-            except Exception:
-                pass
+    if hardening:
+        ref_start, contaminated = _reference_screen(gap[:m], min_ref_days)
 
     offset = np.full(n, np.nan)
     scale = np.full(n, np.nan)
