@@ -161,6 +161,28 @@ unchanged: collect detector changes, one batch, every reported number regenerate
       prints `[OK] Benchmark matches the reference (9 rows, 17 columns)` and `benchmark_table.csv`
       was unchanged, so only the cost line in `summary.md` moved — exactly the expected effect.
 
+- [x] **Shape window reaches the scored day.** The labeller capped its window at
+      `anchor + span` (a multiple of seven days), so a long episode was fitted on data that
+      ended before the evaluated day; a spy on `classify_shape` showed a 1 Apr drift judged on
+      `2023-10-08..2024-03-31`. The window now always ends at the current day and the anchor is
+      floored at `end - shape_lookback`. Measured effect on attribution here: none visible
+      (0.05 is information-limited, see below), so this is a latent-correctness fix, not a win.
+      Evidence for the limit: at alarm+30 a 60-day 15% ramp has risen ~2 sigma, and the fit only
+      flips to "drift" around 5 sigma (~day 48); the label timeline for a 120-day drift confirms
+      the flip. Do not tune `shape_penalty` to force a higher number.
+- [x] **Deleted data is evidence (new attack family).** A 60-day stretch with the target set to
+      NaN produced **zero** alerts and p = 0.01, while a constant substitute was caught as
+      `stuck`: every score is a difference, and a missing day has nothing to compare. `inject`
+      gains `censor`; `replay.detect` gains a `missing_run` (default 10 days) signal scoring 2.0
+      and a `missing` / `missing_start` output; the label is `censor`; the C5 start estimate uses
+      the first missing day; the standard benchmark gains a 30-day censor family. Local probe:
+      all three sites now alert with p = 1.00 and type `censor` for 51 of 61 days in the window.
+- [ ] **MSI batch for the new family.** `python -m src.eval.run_benchmark --sweep`, then refresh
+      `results/reference/benchmark_table.csv` from it (procedure in `docs/REPRODUCE.md` §4),
+      update the README results table and any text that quotes the old row count, and re-run
+      `scripts/verify_submission.py --tests`. Watch the clean rows: if a site has a natural gap
+      of 10+ days, `fa_per_location_year` will move and `missing_run` needs a decision.
+
 ## 5. Submission and housekeeping
 
 - [x] MSI retune against the widened grids, then `python -m src.eval.run_benchmark --sweep`.

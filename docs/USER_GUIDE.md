@@ -29,7 +29,7 @@ The console lives in `web/` and talks to the Python pipeline through a local API
 | Page | What it shows |
 |---|---|
 | Overview | system status (clean data, model, tuned settings, log check), the pipeline, headline results and published failure modes |
-| Attack lab | choose location, attack (none/step/drift/replay/spike/stuck), size, duration, start, noise, seed; interactive chart of observed vs expected, gap, detector scores and trust; a per-day explanation; choices are shown as a judge challenge mode |
+| Attack lab | choose location, attack (none/step/drift/replay/spike/stuck/censor), size, duration, start, noise, seed; interactive chart of observed vs expected, gap, detector scores and trust; a per-day explanation; choices are shown as a judge challenge mode |
 | Live replay | the same run revealed day by day, with the action badge, an alert feed and a progress bar |
 | Integrity | provenance log with a per-record check, "Verify chain", tamper demo, gateway cases, overhead measurement |
 | Benchmark | benchmark tables, figures and the full summary |
@@ -43,7 +43,7 @@ If the data or model are missing, the app falls back to synthetic data and shows
     python -m src.pipeline --location abidjan --attack drift --size 0.15 --duration 60
     python -m src.pipeline --location lyon --attack replay --duration 7 --noise 0.01
 
-Options: `--attack step|drift|replay|spike|stuck|none`, `--size`, `--duration` (days), `--start YYYY-MM-DD` (default: a seeded day in February–September of the test year), `--noise`, `--seed`.
+Options: `--attack step|drift|replay|spike|stuck|censor|none`, `--size`, `--duration` (days), `--start YYYY-MM-DD` (default: a seeded day in February–September of the test year), `--noise`, `--seed`.
 
 It prints the true and detected start, the delay, the attack type, false alarms before the start, which detectors fired, the action counts and the lowest trust, and saves `results/run_<location>_<attack>.csv`. These run files are for exploration; there is no need to commit them.
 
@@ -55,9 +55,9 @@ It prints the true and detected start, the delay, the attack type, false alarms 
 | `gap`, `z` | log(observed/expected) and the gap in units of uncertainty |
 | `step_score`, `drift_score`, `replay_score`, `consistency_score` | detector scores; ≥ 1 means that detector alarms |
 | `p_compromise`, `trust` | fused probability of tampering and trust = 1 − p |
-| `attack_type` | none / step / drift / replay / stuck |
+| `attack_type` | none / step / drift / replay / stuck / censor |
 | `est_start` | estimated start of the current episode |
-| `action` | accept (trust ≥ 0.8), deweight (≥ 0.5), verify (≥ 0.2), quarantine (< 0.2, or exact replay / stuck) |
+| `action` | accept (trust ≥ 0.8), deweight (≥ 0.5), verify (≥ 0.2), quarantine (< 0.2, or exact replay / stuck / a deleted stretch) |
 | `alert` | True on the first day of each quarantine episode |
 
 ## 5. Reproduce the results

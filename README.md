@@ -40,7 +40,7 @@ flowchart LR
     M --> G["Gap = log observed - log expected<br/>per-site calibration"]
     G --> D1["CUSUM<br/>steps"]
     G --> D2["EWMA + slope test<br/>drifts"]
-    C --> D3["Window matching<br/>replays, stuck values"]
+    C --> D3["Window matching and gaps<br/>replays, stuck values, deletions"]
     C --> D4["Physics checks<br/>clear-sky ceiling, satellite cloud"]
     D1 --> F["Fusion<br/>compromise probability"]
     D2 --> F
@@ -61,7 +61,7 @@ flowchart LR
 |---|---|---|
 | CUSUM, two-sided | steps | accumulates evidence of a lasting shift; dates the change after an alarm |
 | EWMA + rolling slope test | drifts | a slow level change, or a ramp before it gets large |
-| Window matching | replays, stuck sensors | an exact copy of an earlier 3-, 5- or 7-day window, a near copy of a 7-day window; repeated identical values |
+| Window matching and gaps | replays, stuck sensors, deleted data | an exact copy of an earlier 3-, 5- or 7-day window, a near copy of a 7-day window; repeated identical values; a run of missing target values longer than `replay.missing_run` |
 | Physics checks | inflation, cloud conflicts | all-sky radiation above clear-sky; sunny readings on a day Sentinel-2 sees heavy cloud |
 
 **5. Decide.** The detector scores are fused into a compromise probability *p* and a trust score 1 - *p*:
@@ -71,7 +71,7 @@ flowchart LR
 | ≥ 0.8 | accept |
 | 0.5 to 0.8 | deweight |
 | 0.2 to 0.5 | verify (ask for independent confirmation) |
-| < 0.2, or exact replay / stuck | quarantine, with an alert |
+| < 0.2, or exact replay / stuck / deleted stretch | quarantine, with an alert |
 
 All thresholds were tuned on 18 train locations only, using out-of-fold predictions.
 
@@ -232,7 +232,7 @@ config/          settings.yaml (all settings), tuned.yaml (written by tuning)
 src/common.py    paths, config loading, logging
 src/data/        power.py (NASA POWER), sentinel2.py (Sentinel-2), align.py (clean frames)
 src/trust/       provenance.py (signed log), verify.py (verification, tamper demo), gateway.py (signed sensor)
-src/attacks/     inject.py (step, drift, replay, spike, stuck, adaptive, slow ramp)
+src/attacks/     inject.py (step, drift, replay, spike, stuck, censor, adaptive, slow ramp)
 src/detect/      context_model.py, step.py, drift.py, replay.py, consistency.py, fusion.py
 src/respond/     policy.py (trust -> action, hysteresis)
 src/pipeline.py  end-to-end daily pipeline
