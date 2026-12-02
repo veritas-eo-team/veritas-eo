@@ -8,9 +8,9 @@ the presentation machine and leave the terminal scrolled so the interesting line
     python scripts/verify_submission.py          # everything the demo rests on
     python scripts/demo.py --fast                # warms the model into the page cache
 
-If `verify_submission.py` reports `FAIL reference`, the demo still runs; that check is about the
-repository's control table, not the pipeline. If it reports `FAIL provenance`, do not present the
-integrity act — say so instead of showing a failure.
+It should print 6 PASS (the reference control was refreshed from a fresh rerun on 2 Dec). If it
+reports `FAIL provenance`, do not present the integrity act — say so instead of showing a
+failure; every other check is about the repository, not the live run.
 
 ## Act 1 — the attack is invisible in the numbers (about 60 s)
 
