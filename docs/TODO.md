@@ -178,10 +178,10 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
       reports FAIL on `reference`. Refresh it on the MSI from one fresh rerun, keeping the fresh
       table as the reference — commands in `docs/REPRODUCE.md` §4. Do not copy the current table
       into `reference/`: that would make the check tautological.
-- [ ] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
-      slides, not a report. The MSI-independent parts (problem framing, architecture, dataset
-      provenance, the six console routes) can be drafted before the numbers land; every number in
-      the deck comes from `results/`.
+- [x] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
+      slides, not a report. The deck is built as 16 slides with every number traced to `results/`;
+      the live segment is written up in `docs/DEMO.md` (three acts, exact commands, observed
+      output, fallbacks). The deck is parked for a final read-through by the team.
 - [x] The MSI batch and the wording that quotes it are committed: section 1 code in `facd6f1`,
       README / `docs/` / console copy in `57e2065`, regenerated outputs in `1108aa0`.
 - [x] Refresh `results/baselines/` and `docs/experiments/baselines.md` with

@@ -175,7 +175,7 @@ python -m src.eval.tune                        # thresholds -> config/tuned.yaml
 python -m src.eval.run_benchmark --sweep       # benchmark -> results/
 python -m src.pipeline --location kairouan --attack step --size 0.12 --seed 1
 python -m src.trust.gateway --demo             # signed sensor + gateway attack cases
-pytest                                         # 331 offline tests
+pytest                                         # 333 offline tests
 ```
 
 **Sentinel-2 credentials (optional).** Create a free Copernicus Data Space account and an OAuth client (Sentinel Hub dashboard, User settings → OAuth clients), then set them for the current terminal only:
@@ -268,6 +268,7 @@ results/         benchmark outputs
 | [docs/DATA.md](docs/DATA.md) | the official datasets (NASA POWER, Sentinel-2 L2A): variables, grid, locations, cleaning, provenance, acknowledgements |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | demo, web app, running scenarios, reproducing results, trust anchor, troubleshooting |
 | [docs/REPRODUCE.md](docs/REPRODUCE.md) | which command produced each committed number, and how to re-check it |
+| [docs/DEMO.md](docs/DEMO.md) | the two-to-three minute live demo: commands, what to point at, fallbacks |
 | [results/summary.md](results/summary.md) | all benchmark tables |
 
 **Data acknowledgements.** The data was obtained from the National Aeronautics and Space Administration (NASA) Langley Research Center (LaRC) Prediction of Worldwide Energy Resource (POWER) Project funded through the NASA Earth Science/Applied Science Program. Contains modified Copernicus Sentinel data 2018–2024, processed with the Sentinel Hub Statistical API of the Copernicus Data Space Ecosystem.

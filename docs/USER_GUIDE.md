@@ -90,7 +90,7 @@ The gateway demo shows altered, replayed, forged, unregistered and delayed messa
 
     pytest -q
 
-331 offline tests on synthetic data, about 1–2 minutes. `python scripts/verify_submission.py --tests` runs them together with the provenance, settings and results checks.
+333 offline tests on synthetic data, about 1–2 minutes. `python scripts/verify_submission.py --tests` runs them together with the provenance, settings and results checks.
 
 ## 8. Troubleshooting
 

@@ -40,6 +40,7 @@ EXPECTED_RECORDS = 184
 REQUIRED_FILES = (
     "README.md",
     "docs/REPRODUCE.md",
+    "docs/DEMO.md",
     "config/settings.yaml",
     "config/tuned.yaml",
     "models/context_model.joblib",

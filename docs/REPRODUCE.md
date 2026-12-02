@@ -7,7 +7,7 @@ says which command produced which file, what can be re-checked on any machine, a
 ## 1. One command
 
     python scripts/verify_submission.py            # about 5 s
-    python scripts/verify_submission.py --tests    # also runs the 331 offline tests
+    python scripts/verify_submission.py --tests    # also runs the offline test suite
 
 It prints a PASS/FAIL line per check and exits 1 on any failure:
 
