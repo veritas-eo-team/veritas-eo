@@ -155,6 +155,11 @@ unchanged: collect detector changes, one batch, every reported number regenerate
       (`assert_frame_equal`), 0 screen mismatches; 5 sites × 20 calibrations 13.53 s → 4.79 s
       (135 → 48 ms per calibration, 2.8x). This is a timing probe on the laptop, not the
       reported cost: the README figure must come from the MSI batch.
+- [ ] **Re-measure the cost on the MSI.** The cache changes no decision, so no retune is needed,
+      but the reported 0.324 ms per location-day (and the ~7 min benchmark wall clock) must come
+      from a fresh `python -m src.eval.run_benchmark --sweep` on the MSI, checked against
+      `results/reference/benchmark_table.csv` with `scripts/check_results.py`. Only the cost line
+      in `summary.md` should move; if any decision column moves, the cache is wrong.
 
 ## 5. Submission and housekeeping
 
