@@ -85,6 +85,29 @@ def test_binary_metadata(anon, tmp_path):
     assert kinds(anon.check_binary_metadata("r.docx", docx, [], [])) == [".docx dc:creator metadata"]
 
 
+@pytest.fixture(scope="module")
+def verify():
+    return load_script("verify_submission")
+
+
+def test_md_tables_splits_by_section(verify):
+    text = ("## Standard scenario\n\n| group | attack | f1 |\n|---|---|---|\n"
+            "| test | step | 0.905 |\n\n## Cost\n\n- not a table\n")
+    blocks = verify.md_tables(text)
+    assert [b[0] for b in blocks] == ["Standard scenario"]
+    section, header, rows = blocks[0]
+    assert header == ["group", "attack", "f1"]
+    assert rows == [["test", "step", "0.905"]]
+
+
+def test_compare_tables_ignores_timing_and_flags_the_rest(verify):
+    import pandas as pd
+    ref = pd.DataFrame({"group": ["test"], "attack": ["step"], "f1": [0.9], "ms_per_day": [1.0]})
+    assert verify.compare_tables(ref.assign(ms_per_day=9.0), ref) == []
+    assert any("f1" in issue for issue in verify.compare_tables(ref.assign(f1=0.91), ref))
+    assert any("columns differ" in issue for issue in verify.compare_tables(ref.assign(extra=1), ref))
+
+
 def test_load_banned_skips_comments(anon, tmp_path):
     f = tmp_path / "banned.txt"
     f.write_text("# names\nAlice\n\n  Bob  \n", encoding="utf-8")

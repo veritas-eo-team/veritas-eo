@@ -172,6 +172,12 @@ All four ran in the 1 Dec batch: implemented before the retune, then re-measured
       over 5 clean windows is above the quoted 0.033 per location-year, but on a single event
       that interval is roughly 0.005-0.65, so the 25-scenario clean cells remain the better
       estimate and the small sample does not establish a regression.
+- [ ] **The reproducibility reference is stale.** `results/reference/benchmark_table.csv` is the
+      13 Nov table (13 columns, `fa_per_location_year` 0.998); the current table has 16 columns, so
+      `scripts/check_results.py` stops at "Columns differ" and `scripts/verify_submission.py`
+      reports FAIL on `reference`. Refresh it on the MSI from one fresh rerun, keeping the fresh
+      table as the reference — commands in `docs/REPRODUCE.md` §4. Do not copy the current table
+      into `reference/`: that would make the check tautological.
 - [ ] Pitch deck and demo script — the 11 Dec deliverables are a working prototype and the pitch
       slides, not a report. The MSI-independent parts (problem framing, architecture, dataset
       provenance, the six console routes) can be drafted before the numbers land; every number in

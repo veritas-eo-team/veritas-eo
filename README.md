@@ -175,7 +175,7 @@ python -m src.eval.tune                        # thresholds -> config/tuned.yaml
 python -m src.eval.run_benchmark --sweep       # benchmark -> results/
 python -m src.pipeline --location kairouan --attack step --size 0.12 --seed 1
 python -m src.trust.gateway --demo             # signed sensor + gateway attack cases
-pytest                                         # 327 offline tests
+pytest                                         # 331 offline tests
 ```
 
 **Sentinel-2 credentials (optional).** Create a free Copernicus Data Space account and an OAuth client (Sentinel Hub dashboard, User settings → OAuth clients), then set them for the current terminal only:
@@ -219,6 +219,7 @@ python -m src.trust.verify --allow-missing --trust 21ded33c4cec6bf2 --expected-h
 - **Deterministic:** every random choice takes a seed. Rerunning the benchmark reproduces `results/benchmark_table.csv` exactly.
 - **No leakage:** split by location and by year (18 train, 5 test locations; 2024 held out). The context model and all thresholds use train locations and earlier years only, and the code refuses test frames for training and tuning.
 - **Causal:** day *t* only uses data up to day *t*; a test compares a run on a prefix with the full run.
+- **Checked:** `python scripts/verify_submission.py --tests` verifies the signed log, the tuned settings, the summary against the benchmark table and the reference copy, then runs the test suite. [docs/REPRODUCE.md](docs/REPRODUCE.md) maps each committed number to the command that produced it.
 
 **Tested on:** Intel x86-64 laptop CPU (8 physical / 12 logical cores), 31.7 GB RAM, Windows (build 10.0.22621), Python 3.11.18, NumPy 2.4.6, pandas 3.1.0, no GPU. Details in `results/system_info.json`.
 
@@ -255,7 +256,7 @@ results/         benchmark outputs
 - **A patient upward lie survives.** A bias kept under the drift threshold never accumulates into a violation: the largest constant upward bias that stays hidden for 180 days is 0.0% at the median of the 5 test sites (range 0.0–2.3%) for a sensor-only edit, and 0.0% at the median for a neighbour-only coordinated edit (target + the four `nb_*` neighbours). If the context is also falsified together with the target (`all`: target + `nb_*` + `ctx_*` shifted together), that same 180-day bias is hidden at the 100% bisection cap at every size tested (median across sites 1.0 at 30/90/180 days; the 5.7% `nb` greedy mean and 99.2% `all` greedy final at 180 days). Four of the ten greedy runs were caught (days 7, 42, 56 and 140).
 - **Noisy short replays.** 3-day copies are caught 88% of the time when exact, but 0.5% noise defeats the short-scale match and drops that to 28% (5-site check: [`results/replay_noise/`](results/replay_noise/summary.md)).
 - **Replay per-day precision is low** (0.67 on the unseen sites, 0.87 on the train sites in the unseen year): an alarm persists for a few days after the copied week ends. Per-episode precision is 0.90 and 1.00.
-- **Drift attribution is weak.** Catching a drift is reliable, naming its start is not: exact start accuracy is 5% on the test sites and 7% on the train sites in the unseen year, rising to 11% when a 30-day tolerance is allowed, against 96% for steps. The fusion layer is the weak link, not the drift detector.
+- **Drift attribution is weak.** Catching a drift is reliable, naming its start is not: exact start accuracy is 5% on the test sites and 7% on the train sites in the unseen year, rising to 11% when a 30-day tolerance is allowed, against 96% for steps. The fusion layer is the weak link, not the drift detector, and the tuner records why: on its labelled cases the shape classifier names a ramp correctly 7% of the time at the alarm and 36% at +30 days, against 87% and 97% for steps (`shape_labels` in `config/tuned.yaml`), because a 60-day ramp is only about 2.5% up ten days in, below the day-to-day noise in the gap.
 - **Gridded data as the sensor.** NASA POWER plays the role of the in-situ stream; on a real ground station the context model would be less accurate and the clear-sky check would need a tolerance. `consistency.sensor_class` sets that tolerance as a floor (2% or 5% for a pyranometer calibration class) rather than a tuning choice; the measured envelope is in [`docs/experiments/red_team.md`](docs/experiments/red_team.md).
 
 ---
@@ -266,6 +267,7 @@ results/         benchmark outputs
 |---|---|
 | [docs/DATA.md](docs/DATA.md) | the official datasets (NASA POWER, Sentinel-2 L2A): variables, grid, locations, cleaning, provenance, acknowledgements |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | demo, web app, running scenarios, reproducing results, trust anchor, troubleshooting |
+| [docs/REPRODUCE.md](docs/REPRODUCE.md) | which command produced each committed number, and how to re-check it |
 | [results/summary.md](results/summary.md) | all benchmark tables |
 
 **Data acknowledgements.** The data was obtained from the National Aeronautics and Space Administration (NASA) Langley Research Center (LaRC) Prediction of Worldwide Energy Resource (POWER) Project funded through the NASA Earth Science/Applied Science Program. Contains modified Copernicus Sentinel data 2018–2024, processed with the Sentinel Hub Statistical API of the Copernicus Data Space Ecosystem.
