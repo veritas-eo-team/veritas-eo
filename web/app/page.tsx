@@ -15,7 +15,7 @@ const FALLBACK: { caught: number; delay: string; fa: number; runs: number } = {
   caught: 1,
   delay: "2 days",
   fa: 0,
-  runs: 2453,
+  runs: 2913,
 };
 
 const LIMITS = [
@@ -243,7 +243,7 @@ export default function Overview() {
             />
             <Note
               title="Runs on one laptop"
-              body="0.210 ms per location-day, 4.8 MB peak memory, no GPU and no cloud account. The full sweep takes about five minutes."
+              body="0.306 ms per location-day, 4.7 MB peak memory, no GPU and no cloud account. The full sweep takes about eleven minutes."
             />
           </div>
         </div>

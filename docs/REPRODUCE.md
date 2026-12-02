@@ -79,14 +79,23 @@ all 9 rows and 17 columns — and that output, not the committed file, is now th
 `python scripts/verify_submission.py` prints 5/5, so `reference` now tests determinism instead of
 carrying a stale control.
 
+Refreshed again the same day (`0b5b8ed`) for the censoring family and the shape-window fix: the
+table is now 11 rows and 17 columns (a `censor` row in each group; the sweeps are unchanged in
+shape). The order above is what keeps the check from being tautological — `check_results.py` has
+to print `[OK]` against the pre-batch table before the fresh output is promoted to `reference`.
+Two things moved, both explained by the code change before the batch: the cost line (the shape fit
+now runs to the scored day) went 0.210 → 0.306 ms per location-day, 4.8 → 4.7 MB peak, and the
+attribution rows rose at the 30-day tolerance (step 0.881 → 0.958 and drift 0.114 → 0.425 on the
+unseen year). Catch rates, delays and false alarms held.
+
 ## 5. What cannot be reproduced from the repository alone
 
 - **Raw downloads** (`data/raw/`) are not committed. `python -m src.data.power --all` and
   `python -m src.data.sentinel2 --all` rebuild them, but on a different machine they append new
   records signed with a new key, so the published head then belongs to the reference run, not the
   clone. Verify the committed log with `--allow-missing` instead of rebuilding it.
-- **Timing** depends on the host; the decision values do not. The reported cost (0.210 ms per
-  location-day, 4.8 MB peak) is from the machine described in `results/system_info.json`. The
+- **Timing** depends on the host; the decision values do not. The reported cost (0.306 ms per
+  location-day, 4.7 MB peak) is from the machine described in `results/system_info.json`. The
   calibration change-point screen is memoised on a digest of the reference gaps, so a repeat run
   on the same histories skips the refit; this changes cost only, never a decision.
 - **Sentinel-2** needs free CDSE credentials. Without them the cloud check is inactive and

@@ -9,7 +9,7 @@ A daily solar-radiation series can be falsified quietly: a 12% bias, a slow drif
 
 The second layer exists because the first one has a blind spot: a compromised sensor signs its false values with a valid key, and the signatures accept it.
 
-**Headline result:** on 5 test locations (out of 23) that the system never saw during training, in a year it never saw (2024), every standard attack (12% step, drift to 15%, 7-day replay) was caught in all 100 runs, with 0.0 to 0.24 false-alarm episodes per location-year, at a median 0.210 ms per location-day on a laptop.
+**Headline result:** on 5 test locations (out of 23) that the system never saw during training, in a year it never saw (2024), every standard attack (12% step, drift to 15%, 7-day replay, 30-day deletion) was caught in all 100 runs, with 0.0 to 0.25 false-alarm episodes per location-year, at a median 0.306 ms per location-day on a laptop.
 
 ---
 
@@ -86,9 +86,10 @@ Unseen test locations (5 sites × 20 seeds per attack), test year 2024. Full tab
 | Step +12% | 100% | 2 days | 0.00 | 0.91 | 0.98 |
 | Drift to +15% over 60 days | 100% | 10 days | 0.00 | 0.90 | 0.96 |
 | 7-day replay | 100% | 2 days | 0.24 | 0.69 | 0.91 |
+| 30-day deletion (target set to NaN) | 100% | 9 days | 0.25 | 0.80 | 0.75 |
 | Adaptive step (0.9 × detection limit = 2.7%) | 100% | 4.5 days | 0.00 | 0.79 | 0.88 |
 
-The same attacks on the 18 train locations in the unseen year 2024: all caught, median delays of 3, 15 and 2 days.
+The same attacks on the 18 train locations in the unseen year 2024: all caught, median delays of 3, 15, 2 and 9 days. Naming the attack improved with the same batch: 30 days after the alarm the shape fit types 96% of steps and 43% of drifts correctly on the unseen locations (88% and 11% before the labeller window was fixed).
 
 **Evasion.** Every upward step from +3% is caught. Downward steps are harder (−3%: 40% caught, −8%: 84%, −12%: 92%). Slower, smaller drifts are caught later: 5% over 180 days after a median of 37 days. Adding noise to a 7-day replay to defeat exact matching still leaves 96% caught. Three-day replays are caught 88% of the time while the copy is exact, but 0.5% noise defeats the short-scale match and drops that to 28% (a separate 5-site check, [`results/replay_noise/`](results/replay_noise/summary.md), agrees within sampling).
 
@@ -100,7 +101,7 @@ The same attacks on the 18 train locations in the unseen year 2024: all caught, 
 |---|---|
 | ![False alarms and catch rate against threshold](results/false_alarms_vs_threshold.png) | ![Reliability diagram](results/reliability.png) |
 
-**Cost.** Median 0.210 ms per location-day and under 5 MB of peak memory. Signing a reading takes 0.038 ms; checking it 0.089 ms. A full benchmark (2,453 runs) takes about 5 minutes on a laptop CPU.
+**Cost.** Median 0.306 ms per location-day and under 5 MB of peak memory. Signing a reading takes 0.038 ms; checking it 0.089 ms. A full benchmark (2,913 runs) takes about 11 minutes on a laptop CPU; most of that is the shape fit, which now runs to the scored day on every attacked run rather than stopping at the last window boundary.
 
 ---
 
@@ -175,7 +176,7 @@ python -m src.eval.tune                        # thresholds -> config/tuned.yaml
 python -m src.eval.run_benchmark --sweep       # benchmark -> results/
 python -m src.pipeline --location kairouan --attack step --size 0.12 --seed 1
 python -m src.trust.gateway --demo             # signed sensor + gateway attack cases
-pytest                                         # 333 offline tests
+pytest                                         # 334 offline tests
 ```
 
 **Sentinel-2 credentials (optional).** Create a free Copernicus Data Space account and an OAuth client (Sentinel Hub dashboard, User settings → OAuth clients), then set them for the current terminal only:
@@ -256,7 +257,7 @@ results/         benchmark outputs
 - **A patient upward lie survives.** A bias kept under the drift threshold never accumulates into a violation: the largest constant upward bias that stays hidden for 180 days is 0.0% at the median of the 5 test sites (range 0.0–2.3%) for a sensor-only edit, and 0.0% at the median for a neighbour-only coordinated edit (target + the four `nb_*` neighbours). If the context is also falsified together with the target (`all`: target + `nb_*` + `ctx_*` shifted together), that same 180-day bias is hidden at the 100% bisection cap at every size tested (median across sites 1.0 at 30/90/180 days; the 5.7% `nb` greedy mean and 99.2% `all` greedy final at 180 days). Four of the ten greedy runs were caught (days 7, 42, 56 and 140).
 - **Noisy short replays.** 3-day copies are caught 88% of the time when exact, but 0.5% noise defeats the short-scale match and drops that to 28% (5-site check: [`results/replay_noise/`](results/replay_noise/summary.md)).
 - **Replay per-day precision is low** (0.67 on the unseen sites, 0.87 on the train sites in the unseen year): an alarm persists for a few days after the copied week ends. Per-episode precision is 0.90 and 1.00.
-- **Drift attribution is weak.** Catching a drift is reliable, naming its start is not: exact start accuracy is 5% on the test sites and 7% on the train sites in the unseen year, rising to 11% when a 30-day tolerance is allowed, against 96% for steps. The fusion layer is the weak link, not the drift detector, and the tuner records why: on its labelled cases the shape classifier names a ramp correctly 7% of the time at the alarm and 36% at +30 days, against 87% and 97% for steps (`shape_labels` in `config/tuned.yaml`), because a 60-day ramp is only about 2.5% up ten days in, below the day-to-day noise in the gap.
+- **Drift attribution is weak at the alarm, better a month later.** Catching a drift is reliable, naming its start is not: exact start accuracy at the alarm is 6% on the test sites and 7.5% on the train sites in the unseen year, rising to 24% and 43% when a 30-day tolerance is allowed, against 96% for steps. The fusion layer is the weak link, not the drift detector: a 60-day ramp is only about 2.5% up ten days in, below the day-to-day noise in the gap, and the tuner's labelled cases agree (`shape_labels` in `config/tuned.yaml`). Fixing the labeller window, which used to score a day it had not seen, moved the 30-day figure from 11% to 43% on the train sites; the alarm-time figure is information-limited and no threshold was tuned to lift it.
 - **Gridded data as the sensor.** NASA POWER plays the role of the in-situ stream; on a real ground station the context model would be less accurate and the clear-sky check would need a tolerance. `consistency.sensor_class` sets that tolerance as a floor (2% or 5% for a pyranometer calibration class) rather than a tuning choice; the measured envelope is in [`docs/experiments/red_team.md`](docs/experiments/red_team.md).
 
 ---

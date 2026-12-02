@@ -165,11 +165,13 @@ unchanged: collect detector changes, one batch, every reported number regenerate
       `anchor + span` (a multiple of seven days), so a long episode was fitted on data that
       ended before the evaluated day; a spy on `classify_shape` showed a 1 Apr drift judged on
       `2023-10-08..2024-03-31`. The window now always ends at the current day and the anchor is
-      floored at `end - shape_lookback`. Measured effect on attribution here: none visible
-      (0.05 is information-limited, see below), so this is a latent-correctness fix, not a win.
-      Evidence for the limit: at alarm+30 a 60-day 15% ramp has risen ~2 sigma, and the fit only
-      flips to "drift" around 5 sigma (~day 48); the label timeline for a 120-day drift confirms
-      the flip. Do not tune `shape_penalty` to force a higher number.
+      floored at `end - shape_lookback`. On the laptop probe the effect looked like none, so it
+      was committed as a correctness fix; the MSI batch then showed it is also a win at the
+      30-day tolerance: step attribution 0.881 to 0.958 and drift 0.114 to 0.425 on the unseen
+      year (test group 0.800 to 0.870 and 0.050 to 0.240). At the alarm itself drift typing is
+      still low (0.075 unseen), which is information-limited: at alarm+30 a 60-day 15% ramp has
+      risen ~2 sigma, and the fit only flips to "drift" around 5 sigma (~day 48). Do not tune
+      `shape_penalty` to force that number.
 - [x] **Deleted data is evidence (new attack family).** A 60-day stretch with the target set to
       NaN produced **zero** alerts and p = 0.01, while a constant substitute was caught as
       `stuck`: every score is a difference, and a missing day has nothing to compare. `inject`
@@ -177,11 +179,18 @@ unchanged: collect detector changes, one batch, every reported number regenerate
       and a `missing` / `missing_start` output; the label is `censor`; the C5 start estimate uses
       the first missing day; the standard benchmark gains a 30-day censor family. Local probe:
       all three sites now alert with p = 1.00 and type `censor` for 51 of 61 days in the window.
-- [ ] **MSI batch for the new family.** `python -m src.eval.run_benchmark --sweep`, then refresh
-      `results/reference/benchmark_table.csv` from it (procedure in `docs/REPRODUCE.md` §4),
-      update the README results table and any text that quotes the old row count, and re-run
-      `scripts/verify_submission.py --tests`. Watch the clean rows: if a site has a natural gap
-      of 10+ days, `fa_per_location_year` will move and `missing_run` needs a decision.
+- [x] **MSI batch for the new family.** Run 2 Dec 2026, `0b5b8ed`: 2,913 runs, table 11 rows ×
+      17 columns. Censoring is caught in 100/100 test and 360/360 unseen runs, median delay 9
+      days, F1 0.80 / 0.82, episode precision 0.90 / 1.00. Clean rows did not move (test 0.200,
+      unseen 0.055 per location-year), so no site has a natural 10-day gap and `missing_run`
+      stays at its documented default of 10 days. The only other movement is the one the
+      shape-window fix predicted (attribution at +30 days) and the cost: 0.210 → 0.306 ms per
+      location-day, 4.7 MB peak, 286 → 665 s of run time. Per-run medians say why: step 0.259 →
+      0.537 and drift 0.213 → 0.522 ms/day, while replay (0.156 → 0.149) and clean (0.549 →
+      0.512) did not change — the shape window now runs to the scored day on every attacked
+      run. Kept: a year of daily data still costs under 250 ms, and the typing gain is large.
+      README table, headline, `docs/REPRODUCE.md` §4-5, the console copy and the existing test
+      count were updated with it; `scripts/verify_submission.py --tests` re-run after that.
 
 ## 5. Submission and housekeeping
 
