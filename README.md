@@ -9,7 +9,7 @@ A daily solar-radiation series can be falsified quietly: a 12% bias, a slow drif
 
 The second layer exists because the first one has a blind spot: a compromised sensor signs its false values with a valid key, and the signatures accept it.
 
-**Headline result:** on 5 test locations (out of 23) that the system never saw during training, in a year it never saw (2024), every standard attack (12% step, drift to 15%, 7-day replay) was caught in all 100 runs, with 0.0 to 0.24 false-alarm episodes per location-year, at a median 0.324 ms per location-day on a laptop.
+**Headline result:** on 5 test locations (out of 23) that the system never saw during training, in a year it never saw (2024), every standard attack (12% step, drift to 15%, 7-day replay) was caught in all 100 runs, with 0.0 to 0.24 false-alarm episodes per location-year, at a median 0.210 ms per location-day on a laptop.
 
 ---
 
@@ -100,7 +100,7 @@ The same attacks on the 18 train locations in the unseen year 2024: all caught, 
 |---|---|
 | ![False alarms and catch rate against threshold](results/false_alarms_vs_threshold.png) | ![Reliability diagram](results/reliability.png) |
 
-**Cost.** Median 0.324 ms per location-day and under 5 MB of peak memory. Signing a reading takes 0.038 ms; checking it 0.089 ms. A full benchmark (2,453 runs) takes about 7 minutes on a laptop CPU.
+**Cost.** Median 0.210 ms per location-day and under 5 MB of peak memory. Signing a reading takes 0.038 ms; checking it 0.089 ms. A full benchmark (2,453 runs) takes about 5 minutes on a laptop CPU.
 
 ---
 

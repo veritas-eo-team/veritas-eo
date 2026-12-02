@@ -85,8 +85,10 @@ carrying a stale control.
   `python -m src.data.sentinel2 --all` rebuild them, but on a different machine they append new
   records signed with a new key, so the published head then belongs to the reference run, not the
   clone. Verify the committed log with `--allow-missing` instead of rebuilding it.
-- **Timing** depends on the host; the decision values do not. The reported cost (0.324 ms per
-  location-day, 4.8 MB peak) is from the machine described in `results/system_info.json`.
+- **Timing** depends on the host; the decision values do not. The reported cost (0.210 ms per
+  location-day, 4.8 MB peak) is from the machine described in `results/system_info.json`. The
+  calibration change-point screen is memoised on a digest of the reference gaps, so a repeat run
+  on the same histories skips the refit; this changes cost only, never a decision.
 - **Sentinel-2** needs free CDSE credentials. Without them the cloud check is inactive and
   everything else runs; the committed results were produced with it active.
 
