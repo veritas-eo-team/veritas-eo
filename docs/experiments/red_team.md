@@ -170,7 +170,7 @@ not that the lie is invisible.
    three days are below that (a one-day excursion is what a cloud edge looks like). It is the
    same transient blind spot the greedy attacker finds from above (§2: 49.6% hidden at Lyon).
 4. Shapes the floor does not cover, because the witness is not independent rather than because
-   the size is small: a downward lie (8.2–25% over 30/90/180 days, §1) and a coordinated edit
+   the size is small: a downward lie (1.8–24.8% over 30/90/180 days, §1) and a coordinated edit
    (`all` at the 100% cap, §4).
 
 **Caveat.** One start per site, the first clean start of the test year, and the upward

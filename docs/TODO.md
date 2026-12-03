@@ -346,6 +346,11 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
   fused score, not a coding slip: a 50% three-day pulse at alice_springs peaks at
   `p_compromise` 0.26 (trust 0.74, action `deweight`), and an alarm is `verify` or
   `quarantine` (laptop probe: diagnostic, not citable).
+- The batch reproduces. Rerunning it rewrote all six committed red-team tables,
+  `summary.md` and the two plots, and `git status` showed only the two new floor files, so
+  the 30 Nov / 1 Dec numbers are reproducible from `7c4712c`, not just archived.
 - The red-team console now names the coordinated aggregate it prints (median and mean; the
   same value printed as 77.4% before) and shows a cap cell as `>50%` instead of NaN. No
-  artefact changes: the floor run's only new files are `floor.csv` and `floor.md`.
+  artefact changes.
+- `scripts/verify_submission.py` now requires `results/red_team/floor.csv` and `floor.md`
+  (27 artefacts), so the version that ships cannot claim a floor without its table.

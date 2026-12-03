@@ -42,6 +42,11 @@ year, and the pipeline is causal. A rerun on the same data and `tuned.yaml` repr
 `results/benchmark_table.csv` exactly. Only wall-clock columns (`ms_per_day`, `peak_mb`, and the
 cost line in `summary.md`) vary between runs; the check skips them.
 
+The red-team batch is deterministic too: rerun on 3 Dec 2026 it rewrote every committed
+red-team table, `summary.md` and both plots, and `git` reported no change to any of them, only
+the two new floor files. So the envelope, greedy, tolerance and coordinated numbers reproduce
+from the same commit, not just archive it.
+
 Negative results are documented rather than quietly dropped: `docs/experiments/mirror_check.md`
 (downward bias), `results/replay_noise/` (noisy short replays) and `docs/experiments/red_team.md`
 §4 (coordinated edit).

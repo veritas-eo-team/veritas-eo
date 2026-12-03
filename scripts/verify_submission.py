@@ -59,6 +59,8 @@ REQUIRED_FILES = (
     "results/red_team/tolerance_sensitivity.csv",
     "results/red_team/coordinated_envelope.csv",
     "results/red_team/coordinated_greedy.csv",
+    "results/red_team/floor.csv",
+    "results/red_team/floor.md",
     "results/replay_noise/summary.md",
     "results/baselines/comparison.csv",
     "results/leave_one_region_out/summary.md",
