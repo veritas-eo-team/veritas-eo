@@ -287,13 +287,18 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       series through `src/attacks/`, `src/eval/scenarios.py` and the metrics, then one batch,
       so it can change the README tables and figures. Do not start it without MSI time.
 
-- [ ] **Per-detector blame and a counterfactual "why".** When the alarm fires, the console
+- [x] **Per-detector blame and a counterfactual "why".** When the alarm fires, the console
       should answer which witness moved (neighbour context, clear-sky ceiling, replay, deletion,
       cloud consistency) with a contribution breakdown, and what the honest series would have
       looked like (best unmodified trajectory and residual). The lab has per-day scores; this
       is the step from scores to audit evidence, and it is the strongest live demo. Done when
       the console shows both, the contributions are additive and honest (ablation, not a guess),
-      and no reported metric moves.
+      and no reported metric moves. Shipped 3 Dec: `src/respond/blame.py` (rules evidence
+      `-log(1-p_i)` and the LR logit contributions, both exact; the rebuild error is printed and
+      tested, and a forced day is named as the fusion floor), the counterfactual (one median
+      level shift over the alarm window, its residual in sigma), `python -m src.respond.blame`,
+      the `/api/explain` fields `evidence` / `share` / `attribution` / `counterfactual`, and both
+      in the lab console. 10 tests. No detector re-runs, so no reported number moves.
 
 - [ ] **Attacker co-evolution: search, not just bisection.** The greedy week-by-week
       attacker (section 3) fixes one bias schedule. Upgrade it to a search over shape and
@@ -354,3 +359,13 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
   artefact changes.
 - `scripts/verify_submission.py` now requires `results/red_team/floor.csv` and `floor.md`
   (27 artefacts), so the version that ships cannot claim a floor without its table.
+
+## Already done (3 Dec 2026, laptop)
+
+- Per-detector blame and the counterfactual `why` (section above): `src/respond/blame.py`,
+  `tests/test_blame.py` (10 tests), the CLI, the `/api/explain` fields and the lab console.
+  Two demo facts fell out of it, both worth saying out loud: the witness that fires need not
+  be the shape that gets named (a 12% step at kairouan alarms on the physics check, 99% of the
+  evidence, while the fit still labels it `step`), and the counterfactual is quiet for a
+  sensor-only lie but not for a ramp or a moved context. The laptop probe agrees with the
+  API on the same run (`p 0.503`, rebuild error 0.0e+00).

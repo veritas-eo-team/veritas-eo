@@ -95,6 +95,34 @@ export interface Meta {
   attackWindow: [string, string];
 }
 
+export interface Contribution {
+  detector: string;
+  score: number;
+  p: number;
+  evidence: number | null;
+  share: number | null;
+}
+
+export interface Attribution {
+  method: string;
+  pRebuilt: number | null;
+  error: number;
+  forced: boolean;
+  verdict: string;
+}
+
+export interface Counterfactual {
+  from: string | null;
+  to: string | null;
+  days: number;
+  shiftPct: number | null;
+  residualSdPct: number | null;
+  residualMaxZ: number | null;
+  daysOver2Sigma: number | null;
+  observed: number | null;
+  honest: number | null;
+}
+
 export interface Explanation {
   date: string;
   action: Action;
@@ -103,7 +131,9 @@ export interface Explanation {
   type: string;
   gapPct: number;
   reasons: [string, string][];
-  contrib: { detector: string; score: number; p: number }[];
+  contrib: Contribution[];
+  attribution?: Attribution;
+  counterfactual?: Counterfactual;
 }
 
 export interface LogRecord {

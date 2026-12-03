@@ -294,12 +294,22 @@ def explain(run_id: str, day: str) -> dict:
               "drift": ("Drift (EWMA + slope)", "the gap is trending slowly away from zero"),
               "replay": ("Replay / stuck", "these days repeat earlier data or a frozen value"),
               "consistency": ("Physics checks", "repeated clear-sky or cloud contradictions")}
+    report = None
+    try:
+        from src.respond import blame
+        report = blame.explain(result, stamp, cfg())
+    except Exception:  # noqa: BLE001 - the reasons below stand without the breakdown
+        report = None
+    terms = {w["name"]: w for w in (report or {}).get("witnesses", [])}
     contrib = []
     for name, col in DETECTOR_COLUMNS:
         score = float(row[col])
         title, meaning = titles[name]
+        term = terms.get(name, {})
         contrib.append({"detector": title, "score": _num(score, 3),
-                        "p": _num(1.0 / (1.0 + float(np.exp(-np.clip(slope * (score - 1.0), -50, 50)))), 3)})
+                        "p": _num(1.0 / (1.0 + float(np.exp(-np.clip(slope * (score - 1.0), -50, 50)))), 3),
+                        "evidence": _num(term.get("evidence"), 3),
+                        "share": _num(term.get("share"), 3)})
         if score >= 1.0:
             reasons.append(["strong", f"{title} is above its alarm level (score {score:.2f}): {meaning}."])
         elif score >= 0.75:
@@ -309,9 +319,25 @@ def explain(run_id: str, day: str) -> dict:
 
     order = {"strong": 0, "medium": 1, "info": 2}
     reasons.sort(key=lambda r: order[r[0]])
-    return {"date": _iso(stamp), "action": str(row["action"]), "trust": _num(row["trust"], 2),
-            "p": _num(row["p_compromise"], 3), "type": str(row["attack_type"]),
-            "gapPct": _num(gap_pct, 1), "reasons": reasons, "contrib": contrib}
+    payload: dict[str, Any] = {
+        "date": _iso(stamp), "action": str(row["action"]), "trust": _num(row["trust"], 2),
+        "p": _num(row["p_compromise"], 3), "type": str(row["attack_type"]),
+        "gapPct": _num(gap_pct, 1), "reasons": reasons, "contrib": contrib}
+    if report is not None:
+        from src.respond import blame
+        counter = report["counterfactual"]
+        payload["attribution"] = {
+            "method": report["method"], "pRebuilt": _num(report["pRebuilt"], 4),
+            "error": float(report["error"]), "forced": bool(report["forced"]),
+            "verdict": blame.verdict(report)}
+        payload["counterfactual"] = {
+            "from": counter["from"], "to": counter["to"], "days": counter["days"],
+            "shiftPct": _num(counter["shiftPct"], 1),
+            "residualSdPct": _num(counter["residualSdPct"], 1),
+            "residualMaxZ": _num(counter["residualMaxZ"], 1),
+            "daysOver2Sigma": counter["daysOver2Sigma"],
+            "observed": _num(counter["observed"], 2), "honest": _num(counter["honest"], 2)}
+    return payload
 
 
 # ------------------------------------------------------------------ meta, benchmark

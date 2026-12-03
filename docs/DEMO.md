@@ -51,9 +51,16 @@ Show three pages, in this order, and do not scroll further than needed:
 
 | Page | What to point at |
 |---|---|
-| Attack lab | choose `kairouan`, `step`, 12%: the same run as Act 1, but interactive, with every detector score and a per-day explanation |
+| Attack lab | choose `kairouan`, `step`, 12%: the same run as Act 1, but interactive, with every detector score and a per-day explanation; click the first flagged day for the blame |
 | Live replay | press play: the run is revealed day by day and the alert appears when quarantine starts |
 | Integrity | the signed log, "Verify chain", then the tamper demo in the browser |
+
+On the first flagged day, read the answer out loud instead of describing it: **Physics checks,
+99% of the evidence, p rebuilt 0.503 with error 0.0e+00, one +10.6% level shift, honest reading
+24.16 of 26.72 MJ/m²/day, residual 1.4σ - "a sensor-only lie"**. Then the honest line: the fit
+labelled this `step`, and the physics check is what fired. The shape fit names the attack, the
+blame names the witness; two questions, both answered, and the shares rebuild p exactly rather
+than ranking the scores.
 
 ## If something fails
 

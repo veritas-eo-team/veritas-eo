@@ -60,6 +60,19 @@ It prints the true and detected start, the delay, the attack type, false alarms 
 | `action` | accept (trust ≥ 0.8), deweight (≥ 0.5), verify (≥ 0.2), quarantine (< 0.2, or exact replay / stuck / a deleted stretch) |
 | `alert` | True on the first day of each quarantine episode |
 
+**Why did this day alarm?**
+
+    python -m src.respond.blame --location kairouan --attack step --size 0.12
+
+It explains the first alarm of a run, and `/api/explain` returns the same fields for any flagged
+day. The shares are exact, not a ranking: the rules fusion is a noisy-OR, so `-log(1 - p_i)` per
+witness adds up to p (the LR fusion adds up in the logit), and the rebuild error is printed and
+checked against the run's own `p_compromise`. The counterfactual removes one median level shift
+over the alarm window and reports what it leaves (`residualSdPct`, `residualMaxZ`,
+`daysOver2Sigma`): quiet means a sensor-only lie, loud means one constant correction does not
+bring the series back. A forced day (exact replay, stuck, deleted stretch) is named as the
+fusion floor, not as evidence. No detector runs: the explanation cannot change a verdict.
+
 ## 5. Reproduce the results
 
     python -m src.eval.run_benchmark --sweep     # 2 to 6 minutes; writes results/

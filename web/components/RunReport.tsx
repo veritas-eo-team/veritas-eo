@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import SeriesChart from "@/components/SeriesChart";
 import { explainDay } from "@/lib/api";
-import { day, longDay, pct, signedPct } from "@/lib/format";
+import { day, longDay, num, pct, signedPct } from "@/lib/format";
 import {
   ACTION_COLOR,
   ACTION_LABEL,
@@ -206,27 +206,35 @@ export default function RunReport({ run, onPickDay }: Props) {
 
                 <div className="grid gap-6 md:grid-cols-2">
                   <div>
-                    <p className="eyebrow mb-3">Detector contribution</p>
+                    <p className="eyebrow mb-2">Which witness moved</p>
+                    <p className="mb-3 text-[0.74rem] leading-relaxed text-ash">
+                      Share of the evidence, additive by construction: the shares rebuild p, and the
+                      error is shown below.
+                    </p>
                     <ul className="space-y-2.5">
-                      {explanation.contrib.map((item) => (
-                        <li key={item.detector}>
-                          <div className="flex items-baseline justify-between text-[0.76rem]">
-                            <span>{item.detector}</span>
-                            <span className="num text-ash">
-                              {item.score.toFixed(2)} → {pct(item.p, 0)}
-                            </span>
-                          </div>
-                          <div className="mt-1 h-[3px] w-full bg-[color:var(--edge-soft)]">
-                            <div
-                              className="h-full"
-                              style={{
-                                width: `${Math.min(100, item.p * 100)}%`,
-                                background: item.p > 0.6 ? "#C8452A" : item.p > 0.35 ? "#C07A2A" : "#3F5F4B",
-                              }}
-                            />
-                          </div>
-                        </li>
-                      ))}
+                      {explanation.contrib.map((item) => {
+                        const share = item.share ?? item.p;
+                        return (
+                          <li key={item.detector}>
+                            <div className="flex items-baseline justify-between gap-3 text-[0.76rem]">
+                              <span>{item.detector}</span>
+                              <span className="num text-ash">
+                                {item.score.toFixed(2)} → {pct(item.p, 0)}
+                                {item.share !== null ? ` · ${Math.round(item.share * 100)}%` : ""}
+                              </span>
+                            </div>
+                            <div className="mt-1 h-[3px] w-full bg-[color:var(--edge-soft)]">
+                              <div
+                                className="h-full"
+                                style={{
+                                  width: `${Math.min(100, share * 100)}%`,
+                                  background: item.p > 0.6 ? "#C8452A" : item.p > 0.35 ? "#C07A2A" : "#3F5F4B",
+                                }}
+                              />
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                   <ol className="space-y-2.5">
@@ -244,6 +252,48 @@ export default function RunReport({ run, onPickDay }: Props) {
                     ))}
                   </ol>
                 </div>
+
+                {explanation.attribution && (
+                  <div className="border-t border-[color:var(--edge)] pt-5">
+                    <p className="eyebrow mb-2">Blame, checked against the fusion</p>
+                    <p className="text-[0.88rem] leading-relaxed text-graphite">
+                      {explanation.attribution.verdict}
+                    </p>
+                    <p className="mt-2 font-mono text-[0.58rem] uppercase tracking-widest text-ash">
+                      {explanation.attribution.method} · p rebuilt{" "}
+                      {num(explanation.attribution.pRebuilt, 3)} · error{" "}
+                      {explanation.attribution.error.toExponential(1)}
+                    </p>
+                    {explanation.counterfactual && explanation.counterfactual.days > 0 && (
+                      <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+                        <Stat
+                          label="Alarm window"
+                          value={`${explanation.counterfactual.days} d`}
+                          note={`${day(explanation.counterfactual.from)} → ${day(explanation.counterfactual.to)}`}
+                        />
+                        <Stat
+                          label="Level shift"
+                          value={signedPct(explanation.counterfactual.shiftPct)}
+                          note="removed from the sensor"
+                        />
+                        <Stat
+                          label="Honest reading"
+                          value={num(explanation.counterfactual.honest, 2)}
+                          note={`observed ${num(explanation.counterfactual.observed, 2)} MJ/m²/day`}
+                        />
+                        <Stat
+                          label="Residual"
+                          value={
+                            explanation.counterfactual.daysOver2Sigma === null
+                              ? "—"
+                              : `${explanation.counterfactual.daysOver2Sigma} d`
+                          }
+                          note={`over 2σ · max ${num(explanation.counterfactual.residualMaxZ, 1)}σ`}
+                        />
+                      </dl>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
