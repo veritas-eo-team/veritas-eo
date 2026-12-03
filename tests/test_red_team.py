@@ -101,3 +101,57 @@ def test_coordinated_edit_hides_at_least_as_much(oracle):
     coord = RT.max_undetected(oracle, 30, 1, {}, steps=4, edit=("target", "nb", "ctx"))
     assert 0.0 <= coord <= RT.MAX_SIZE
     assert coord >= sensor - 0.01
+
+
+def test_shape_mult_builds_a_step_a_ramp_and_a_pulse():
+    assert np.allclose(RT.shape_mult(0.1, 1, "step", 0, 5), 1.1)
+    assert np.allclose(RT.shape_mult(0.1, -1, "step", 0, 3), 0.9)
+    ramp = RT.shape_mult(0.1, 1, "ramp", 4, 6)
+    assert ramp[0] == pytest.approx(1.025) and ramp[3] == pytest.approx(1.1)
+    assert np.allclose(ramp[3:], 1.1)
+    pulse = RT.shape_mult(0.1, 1, "pulse", 2, 5)
+    assert np.allclose(pulse, [1.1, 1.1, 1.0, 1.0, 1.0])
+    with pytest.raises(ValueError):
+        RT.shape_mult(0.1, 1, "spike", 0, 3)
+
+
+class _Stub:
+    """Oracle-shaped stub: alarms on `alarm_day` once the largest lie reaches `threshold`."""
+
+    def __init__(self, threshold: float, alarm_day: int = 3) -> None:
+        self.threshold, self.alarm_day, self.calls = float(threshold), int(alarm_day), 0
+
+    def first_alarm(self, mult, edit=("target",)):
+        self.calls += 1
+        biggest = float(np.max(np.asarray(mult, dtype=float) - 1.0))
+        return self.alarm_day if biggest >= self.threshold else None
+
+
+def test_min_detectable_finds_the_threshold():
+    stub = _Stub(0.04)
+    size, hidden = RT.min_detectable(stub, 30, "step", 0, steps=12)
+    assert hidden is False
+    assert 0.04 <= size <= 0.041   # the detected side of the bracket
+    assert stub.calls <= 2 + 12
+
+
+def test_min_detectable_reports_the_cap_and_the_smallest_tested_size():
+    assert RT.min_detectable(_Stub(0.9), 30) == (None, True)
+    assert RT.min_detectable(_Stub(0.0), 30) == (pytest.approx(RT.FLOOR_MIN), False)
+
+
+def test_floor_of_a_step_lies_below_a_twelve_percent_lie(oracle):
+    size, hidden = RT.min_detectable(oracle, 30, "step", 0, steps=8)
+    assert hidden is False and 0.0 < size < 0.12
+
+
+def test_floor_section_marks_a_lie_hidden_at_the_cap():
+    floor = pd.DataFrame([
+        {"site": "a", "shape": "step", "duration_days": 0, "horizon_days": 90,
+         "min_detectable_bias": 0.03, "hidden_at_cap": False, "bias_days": 2.7},
+        {"site": "a", "shape": "pulse", "duration_days": 3, "horizon_days": 90,
+         "min_detectable_bias": float("nan"), "hidden_at_cap": True, "bias_days": float("nan")},
+    ])
+    text = "\n".join(RT.floor_section(floor, 90))
+    assert "| a | 3.0% | >50% |" in text
+    assert "coordinated_envelope.csv" in text

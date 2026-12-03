@@ -273,7 +273,9 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       *not* detectable because the witness is not independent (downward at 8-25%, the
       coordinated edit at 100%). Pure measurement: no detector change, no retune, one batch of
       bisections. Done when `results/red_team/` carries a floor table and the README quotes it
-      as the system's limit instead of an unlisted gap.
+      as the system's limit instead of an unlisted gap. `--floor` in `src/eval/red_team.py`
+      implements it (step, ramp and pulse shapes; `floor.csv`, `floor.md`); the MSI run and the
+      README quote are still pending.
 
 - [ ] **A second protected variable, witnessed by something with memory.** Today the protected
       series is irradiance only. `GWETTOP` is downloaded and excluded on purpose (it reflects

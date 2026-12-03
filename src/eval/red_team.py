@@ -18,14 +18,19 @@ oracle: every candidate attack is run through the real pipeline before it is cho
    difference from the sensor-only envelope is the cost of trusting context that is not
    independently witnessed.
 
+5. Optional detection floor (--floor): per site and shape, the smallest lie that is
+   caught within a horizon, i.e. the boundary below which a lie stays hidden. Shapes:
+   a step, a ramp that reaches full size over `duration` days and then holds, and a
+   pulse that lasts `duration` days and then ends. Found by bisection on log size.
+
 Each site uses the first start date whose clean run has no alarm in the window, so
 natural false alarms are never counted as "detecting" the attacker.
 
-python -m src.eval.red_team [--quick] [--down] [--sensor-classes GRIDDED CIMC_A CIMC_B]
-                             [--coordinated]
+python -m src.eval.red_team [--quick] [--down] [--floor]
+                             [--sensor-classes GRIDDED CIMC_A CIMC_B] [--coordinated]
 Writes results/red_team/{envelope.csv, greedy.csv, tolerance_sensitivity.csv,
-coordinated_envelope.csv, coordinated_greedy.csv, envelope.png, greedy_paths.png,
-summary.md}.
+coordinated_envelope.csv, coordinated_greedy.csv, floor.csv, floor.md, envelope.png,
+greedy_paths.png, summary.md}.
 """
 from __future__ import annotations
 
@@ -50,6 +55,12 @@ MAX_SIZE_COORD = 1.0   # the coordinated edit is measured to the cap before call
 BISECT_STEPS = 8
 BLOCK_DAYS = 7
 GREEDY_STEPS = 7
+FLOOR_STEPS = 10        # bisection steps on log(size) for the detection floor
+FLOOR_MIN = 0.001       # smallest lie the floor search tests (0.1%)
+FLOOR_MAX = MAX_SIZE    # a lie this large that still hides is reported as not detectable
+# shapes a floor search can build from a multiplier, with the durations to report
+FLOOR_SHAPES: dict[str, tuple[int, ...]] = {"step": (0,), "ramp": (7, 30, 60),
+                                            "pulse": (3, 7, 30)}
 START_CANDIDATES: tuple[str, ...] = ("03-01", "04-01", "05-01", "02-01")
 # column groups an attacker can rewrite together with the target, and how to find them
 EDIT_PREFIXES: dict[str, str] = {"nb": "nb_", "ctx": "ctx_"}
@@ -183,6 +194,55 @@ def greedy_attack(oracle: Oracle, horizon: int | None = None, sign: int = 1, blo
     return (mult[:n] - 1.0), caught
 
 
+def shape_mult(size: float, sign: int = 1, shape: str = "step", duration: int = 0,
+               n: int = 1) -> np.ndarray:
+    """Multiplier per day from the start on: a step, a `duration`-day ramp, or a pulse."""
+    if shape not in FLOOR_SHAPES:
+        raise ValueError(f"unknown shape: {shape} (one of {', '.join(FLOOR_SHAPES)})")
+    s, k, days = float(size), int(duration), int(n)
+    if shape == "step":
+        return np.full(days, 1.0 + sign * s)
+    out = np.ones(days, dtype=float)
+    if k <= 0 or days == 0:
+        return out
+    if shape == "ramp":
+        up = min(k, days)
+        out[:up] = 1.0 + sign * np.linspace(s / up, s, up)
+        out[up:] = 1.0 + sign * s
+        return out
+    out[:min(k, days)] = 1.0 + sign * s   # pulse: the lie ends after its duration
+    return out
+
+
+def min_detectable(oracle: Any, horizon: int, shape: str = "step", duration: int = 0,
+                   sign: int = 1, steps: int = FLOOR_STEPS, min_size: float = FLOOR_MIN,
+                   max_size: float = FLOOR_MAX,
+                   edit: Sequence[str] = ("target",)) -> tuple[float | None, bool]:
+    """Smallest lie of `shape` caught within `horizon` days: (size, hidden_at_cap).
+
+    (None, True) means even `max_size` stayed hidden for the whole window, so the floor
+    is above every size tested; it does not mean the lie is undetectable.
+    """
+    days = int(getattr(oracle, "horizon", horizon))
+
+    def hidden(size: float) -> bool:
+        fa = oracle.first_alarm(shape_mult(size, sign, shape, duration, days), edit)
+        return fa is None or fa >= int(horizon)
+
+    if hidden(max_size):
+        return None, True
+    if not hidden(min_size):
+        return float(min_size), False
+    lo, hi = float(min_size), float(max_size)
+    for _ in range(int(steps)):
+        mid = float(np.sqrt(lo * hi))
+        if hidden(mid):
+            lo = mid   # still hidden, so the smallest caught lie is larger
+        else:
+            hi = mid
+    return float(hi), False
+
+
 # ------------------------------------------------------------------ reporting
 
 def _plt():
@@ -238,6 +298,42 @@ def md(df: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def floor_section(floor: pd.DataFrame, longest: int) -> list[str]:
+    """Markdown for the detection floor at the longest horizon."""
+    d = floor[floor["horizon_days"] == longest].copy()
+    d["lie"] = [f"{s} {int(t)}d" if int(t) > 0 else str(s)
+                for s, t in zip(d["shape"], d["duration_days"])]
+    order = list(dict.fromkeys(d["lie"]))
+    capped = f">{FLOOR_MAX:.0%}"
+    lines = ["## Detection floor: the smallest lie that cannot hide", "",
+             "The attacker raises the site feed from the start on. Each cell is the smallest",
+             f"lie caught within {longest} days (bisection on log size, {FLOOR_MIN:.1%} to "
+             f"{FLOOR_MAX:.0%}). A held pulse ends after its duration, so the alarm is the",
+             "detector seeing the pulse itself, not its aftermath.", "",
+             "| site | " + " | ".join(order) + " |",
+             "|---|" + "---|" * len(order)]
+    for site in dict.fromkeys(d["site"]):
+        row = d[d["site"] == site].set_index("lie")
+        cells = []
+        for lie in order:
+            if lie not in row.index:
+                cells.append("-")
+                continue
+            if bool(row.loc[lie, "hidden_at_cap"]):
+                cells.append(capped)
+            else:
+                cells.append(f"{float(row.loc[lie, 'min_detectable_bias']):.1%}")
+        lines.append(f"| {site} | " + " | ".join(cells) + " |")
+    if bool(d["hidden_at_cap"].any()):
+        lines += ["", f"`{capped}` means the lie was still hidden at {FLOOR_MAX:.0%}, the largest "
+                      "size tested: the floor is above that, not that the lie is invisible."]
+    lines += ["", "Shapes the floor does not cover because the witness is not independent:",
+              "a downward lie and a coordinated edit (target with its neighbours and other",
+              "variables). Their measured coverage is in `envelope.csv` (`direction` down)",
+              "and `coordinated_envelope.csv`.", ""]
+    return lines
+
+
 def coordinated_section(cenv: pd.DataFrame, cgreedy: pd.DataFrame, env: pd.DataFrame,
                         greedy: pd.DataFrame, longest: int,
                         horizons: Sequence[int]) -> list[str]:
@@ -283,6 +379,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     help="also sweep the clear-sky tolerance floor (e.g. GRIDDED CIMC_A CIMC_B)")
     ap.add_argument("--coordinated", action="store_true",
                     help="also measure a coordinated edit (target + neighbours [+ other variables])")
+    ap.add_argument("--floor", action="store_true",
+                    help="also measure the detection floor (smallest lie caught per shape)")
     a = ap.parse_args(argv)
 
     model = ContextModel.load()
@@ -294,7 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     t0 = time.perf_counter()
 
     env_rows, greedy_rows, sense_rows, paths = [], [], [], {}
-    cenv_rows, cgreedy_rows = [], []
+    cenv_rows, cgreedy_rows, floor_rows = [], [], []
     for site in sites:
         frame = load(site, cfg)
         oracle = clean_oracle(frame, model, cfg, longest)
@@ -341,6 +439,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sense_rows.append({"site": site, "sensor_class": cls,
                                    "clearsky_tol": SENSOR_CLASSES[cls], "horizon_days": longest,
                                    "max_hidden_bias": size, "bias_days": float(size * longest)})
+        if a.floor:
+            for shape, durations in FLOOR_SHAPES.items():
+                for dur in durations:
+                    for h in horizons:
+                        size, hidden = min_detectable(oracle, h, shape, dur)
+                        floor_rows.append({
+                            "site": site, "shape": shape, "duration_days": int(dur),
+                            "horizon_days": int(h),
+                            "min_detectable_bias": float("nan") if size is None else float(size),
+                            "hidden_at_cap": bool(hidden),
+                            "bias_days": float("nan") if size is None else float(size * h)})
         print(f"{site}: done ({oracle.runs} detector runs, start {oracle.start.date()})")
 
     env = pd.DataFrame(env_rows)
@@ -360,6 +469,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         plot_envelope(env, out / "envelope.png")
     if paths:
         plot_greedy(paths, out / "greedy_paths.png")
+    floor = pd.DataFrame(floor_rows)
+    if not floor.empty:
+        floor.to_csv(out / "floor.csv", index=False)
+        (out / "floor.md").write_text("\n".join(floor_section(floor, longest)), encoding="utf-8")
 
     pivot = env.pivot_table(index=["site", "direction"], columns="horizon_days", values="max_hidden_bias").reset_index()
     pivot.columns = [str(c) if isinstance(c, int) else c for c in pivot.columns]
@@ -402,6 +515,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("coordinated edit, largest hidden upward bias (median across sites):")
         print(cenv.pivot_table(index="variant", columns="horizon_days",
                                values="max_hidden_bias").to_string(float_format=lambda v: f"{v:.1%}"))
+    if not floor.empty:
+        print()
+        print(f"detection floor at {longest} days (smallest lie caught):")
+        pr = floor[floor["horizon_days"] == longest].pivot_table(
+            index="site", columns=["shape", "duration_days"], values="min_detectable_bias")
+        print(pr.to_string(float_format=lambda v: f"{v:.1%}"))
     print(f"\ndone in {time.perf_counter() - t0:.0f} s; wrote results/red_team/")
     return 0
 
