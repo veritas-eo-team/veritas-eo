@@ -512,15 +512,22 @@ def main(argv: Sequence[str] | None = None) -> int:
                                 values="max_hidden_bias").to_string(float_format=lambda v: f"{v:.1%}"))
     if not cenv.empty:
         print()
-        print("coordinated edit, largest hidden upward bias (median across sites):")
-        print(cenv.pivot_table(index="variant", columns="horizon_days",
-                               values="max_hidden_bias").to_string(float_format=lambda v: f"{v:.1%}"))
+        print("coordinated edit, largest hidden upward bias:")
+        for agg in ("median", "mean"):       # pivot_table defaults to the mean, so name each
+            print(f"  {agg} across sites:")
+            print(cenv.pivot_table(index="variant", columns="horizon_days",
+                                   values="max_hidden_bias", aggfunc=agg)
+                  .to_string(float_format=lambda v: f"{v:.1%}"))
     if not floor.empty:
         print()
-        print(f"detection floor at {longest} days (smallest lie caught):")
-        pr = floor[floor["horizon_days"] == longest].pivot_table(
-            index="site", columns=["shape", "duration_days"], values="min_detectable_bias")
-        print(pr.to_string(float_format=lambda v: f"{v:.1%}"))
+        print(f"detection floor at {longest} days (smallest lie caught; "
+              f">{FLOOR_MAX:.0%} = still hidden at the cap):")
+        d = floor[floor["horizon_days"] == longest].copy()
+        d["cell"] = [f">{FLOOR_MAX:.0%}" if bool(h) else f"{v:.1%}"
+                     for v, h in zip(d["min_detectable_bias"], d["hidden_at_cap"])]
+        pr = d.pivot_table(index="site", columns=["shape", "duration_days"],
+                           values="cell", aggfunc="first")
+        print(pr.to_string())
     print(f"\ndone in {time.perf_counter() - t0:.0f} s; wrote results/red_team/")
     return 0
 

@@ -266,7 +266,7 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       collected MSI retune, a refreshed reference table and regenerated tables, with catch rate
       measured before and after. Not started: tuning is MSI-only.
 
-- [ ] **Detection floor: the smallest lie that can hide, per site.** The red team already
+- [x] **Detection floor: the smallest lie that can hide, per site.** The red team already
       bisects one shape into the largest-hidden envelope. Turn that into a stated capability
       boundary: per site, the minimum detectable lie as a function of shape (step, ramp, pulse,
       replay, censor) and duration, against the shipped detector, plus the cases where a lie is
@@ -274,8 +274,9 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       coordinated edit at 100%). Pure measurement: no detector change, no retune, one batch of
       bisections. Done when `results/red_team/` carries a floor table and the README quotes it
       as the system's limit instead of an unlisted gap. `--floor` in `src/eval/red_team.py`
-      implements it (step, ramp and pulse shapes; `floor.csv`, `floor.md`); the MSI run and the
-      README quote are still pending.
+      implements it (step, ramp and pulse shapes; `floor.csv`, `floor.md`); measured on the
+      MSI on 3 Dec 2026, and quoted in the README and section 5 of
+      `docs/experiments/red_team.md`.
 
 - [ ] **A second protected variable, witnessed by something with memory.** Today the protected
       series is irradiance only. `GWETTOP` is downloaded and excluded on purpose (it reflects
@@ -334,3 +335,17 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
   rather than optimised: a year of daily data still costs under 120 ms. Caching the screen per
   site would remove most of it if it ever matters — 2 Dec: memoised on the reference gaps, back to
   0.210 ms per location-day and 300 s wall clock, with every decision unchanged (section 4).
+
+## Already done (3 Dec 2026, MSI)
+
+- Detection floor measured (`--floor` with `--down --sensor-classes GRIDDED CIMC_A CIMC_B
+  --coordinated`): 4,927 detector runs, 278 s; `results/red_team/floor.csv`, `floor.md`.
+  At 180 days a constant step is caught from 0.1% (alice_springs, pergamino) to 2.4%
+  (abidjan), a ramp from 0.1% to 4.7%, and a 3-day pulse only from 7.0% (kairouan) to 35.0%
+  (abidjan) — at alice_springs and lyon it stayed hidden at the 50% cap. That cell is the
+  fused score, not a coding slip: a 50% three-day pulse at alice_springs peaks at
+  `p_compromise` 0.26 (trust 0.74, action `deweight`), and an alarm is `verify` or
+  `quarantine` (laptop probe: diagnostic, not citable).
+- The red-team console now names the coordinated aggregate it prints (median and mean; the
+  same value printed as 77.4% before) and shows a cap cell as `>50%` instead of NaN. No
+  artefact changes: the floor run's only new files are `floor.csv` and `floor.md`.

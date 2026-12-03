@@ -131,3 +131,49 @@ from the `ctx_*` variables, not the neighbours.
 ceiling is exact. On a real pyranometer the `all` cap would still be reachable (it is a cap on the
 bisection, not a physical limit), and the `nb` envelope could open slightly; `sensor_class` sets
 the floor for that, and `coordinated_envelope.csv` / `coordinated_greedy.csv` are the record.
+
+## 5. Detection floor: the smallest lie that cannot hide
+
+`python -m src.eval.red_team --down --sensor-classes GRIDDED CIMC_A CIMC_B --coordinated --floor`
+
+Five test sites, 2024-03-01 starts, 180 days. Bisection on log size from 0.1% to 50% (10 steps,
+so each cell resolves to about a factor of 1.9 — a bound, not an exact threshold). Each cell is
+the smallest lie of that shape the shipped detector catches inside the window: a `step` holds
+from the start, a `ramp` reaches full size over its duration and then holds, a `pulse` holds for
+its duration and then stops. No detector change, no retune.
+
+| site | pulse 3d | pulse 7d | pulse 30d | ramp 7d | ramp 30d | ramp 60d | step |
+|---|---|---|---|---|---|---|---|
+| abidjan | 35.0% | 12.9% | 2.5% | 2.4% | 2.4% | 4.7% | 2.4% |
+| alice_springs | >50% | 20.4% | 0.3% | 0.1% | 0.1% | 0.1% | 0.1% |
+| kairouan | 7.0% | 2.1% | 0.3% | 0.2% | 0.2% | 0.3% | 0.2% |
+| lyon | >50% | 23.0% | 7.7% | 0.3% | 0.3% | 0.3% | 0.3% |
+| pergamino | 14.1% | 0.2% | 0.1% | 0.1% | 0.1% | 0.1% | 0.1% |
+
+`>50%` means still hidden at the 50% cap, the largest size tested: the floor is above that,
+not that the lie is invisible.
+
+**Findings.**
+
+1. A sustained lie is caught almost immediately: a constant step of 0.1% at alice_springs and
+   pergamino, 0.2–0.3% at kairouan and lyon, 2.4% at abidjan. Same order as the envelope, so
+   the step floor is the calibration noise, not a threshold choice.
+2. Ramps are caught when they arrive: 0.1–0.3% at four sites, 2.4–4.7% at abidjan, and the
+   slower the ramp the larger the size it needs (abidjan 2.4% at 7 and 30 days, 4.7% at 60).
+   "A slow lie cannot be told from calibration drift" is therefore measured, not asserted.
+3. Pulses are the exposure. A 3-day pulse is caught only from 7.0% (kairouan), 14.1% (pergamino)
+   and 35.0% (abidjan), and is still hidden at the 50% cap at alice_springs and lyon. This is not
+   a coding artefact: a 50% three-day pulse at alice_springs peaks at `p_compromise` 0.26
+   (trust 0.74, action `deweight`), and an alarm is `verify` or `quarantine`, so the pipeline
+   de-weights the spike and never quarantines it. A 7-day pulse is caught at 20.4% / 23.0% at
+   those two sites, so the boundary is duration: the fused score accumulates over days, and
+   three days are below that (a one-day excursion is what a cloud edge looks like). It is the
+   same transient blind spot the greedy attacker finds from above (§2: 49.6% hidden at Lyon).
+4. Shapes the floor does not cover, because the witness is not independent rather than because
+   the size is small: a downward lie (8.2–25% over 30/90/180 days, §1) and a coordinated edit
+   (`all` at the 100% cap, §4).
+
+**Caveat.** One start per site, the first clean start of the test year, and the upward
+direction only; a start earlier in the year (less warmup) can move a cell, and the floor says
+nothing about downward lies. The whole table is a measurement — adding a detector or a retune
+replaces it with a new batch.

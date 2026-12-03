@@ -31,7 +31,7 @@ SHA-256, source, inputs and code version, not the file itself.
 | `config/tuned.yaml` | `python -m src.eval.tune` | MSI, 30 Nov 2026 |
 | `results/red_team/envelope.csv`, `greedy.csv`, `tolerance_sensitivity.csv`, `summary.md` §1–3 | `python -m src.eval.red_team --down --sensor-classes GRIDDED CIMC_A CIMC_B` | MSI, 30 Nov 2026 |
 | `results/red_team/coordinated_envelope.csv`, `coordinated_greedy.csv`, `summary.md` §4 | the same command plus `--coordinated` | MSI, 1 Dec 2026 |
-| `results/red_team/floor.csv`, `floor.md` (detection floor) | the same command plus `--floor` | MSI, to run |
+| `results/red_team/floor.csv`, `floor.md` (detection floor) | the same command plus `--floor` | MSI, 3 Dec 2026 (278 s) |
 | `results/replay_noise/` | `python scripts/measure_replay_noise.py` | MSI, 1 Dec 2026 |
 | `results/baselines/` | `python -m src.eval.run_baselines --budget 1.0` | MSI, 30 Nov 2026 |
 | `results/leave_one_region_out/` | `python scripts/leave_one_region_out.py` | MSI, 30 Nov 2026 |
