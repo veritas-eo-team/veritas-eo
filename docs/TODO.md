@@ -250,6 +250,22 @@ Extensions that raise the ceiling rather than close a listed limitation. The rul
 anything reported comes from an MSI batch, and any detector change means one collected retune
 plus regenerated tables. Nothing here is allowed to break a number that already has evidence.
 
+- [ ] **Tail-calibrated sigma: the one clean false alarm, and why it is not a threshold problem.**
+      The single clean alarm in the frozen batch is alice_springs (verify 7-8 Dec 2024, quarantine
+      9-20 Dec 2024). A laptop diagnostic reproduction (not a reported number) puts the entry on
+      2024-12-09: gap = log(11.89 / 13.75) = -0.145 against sigma 0.0285, z = -5.09, step_score
+      0.974. There is no data hole (0 missing days): the site's whole 2024-10..12 wet-season onset
+      sits 10-25% below the model expectation (99 clean 2024 days with |gap| > 2 x the reference
+      robust sd), and the reference window is far quieter (robust sd 0.016, under the 0.02 sigma
+      floor), so the site's own calibration cannot see it coming. Clean z is heavy-tailed: pooled
+      sd 1.60 and P(|z| > 3) = 4.3% against 0.27% for N(0,1), 12.8% at alice_springs. The median
+      calibration (`c` sets the out-of-fold median |z| = 0.674) fixes the middle of the
+      distribution, not the tail, so a real dry spell reads as 5-9 sigma. Fix direction: choose
+      `c` (or the scale quantile) so the out-of-fold tail matches, roughly sigma x 2-2.5; a 12%
+      step would still sit near z -3. Cost: sigma feeds gap, z and all four scores, so one
+      collected MSI retune, a refreshed reference table and regenerated tables, with catch rate
+      measured before and after. Not started: tuning is MSI-only.
+
 - [ ] **Detection floor: the smallest lie that can hide, per site.** The red team already
       bisects one shape into the largest-hidden envelope. Turn that into a stated capability
       boundary: per site, the minimum detectable lie as a function of shape (step, ramp, pulse,
