@@ -268,8 +268,21 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       sigma_tail_factor=f)` multiplies the calibrated sigma by f and divides z by f (gap and
       expected unchanged), default 1.0, read from `context_model.sigma_tail_factor` by the
       pipeline and the tuner. f alone is not enough for the 2024-12-09 day: at 2.5 it still sits
-      at |z| 2.04, so the retune must choose f and the tail target together. Still MSI-only:
-      one collected retune, then set the value and regenerate the tables.
+      at |z| 2.04, so the retune must choose f and the tail target together.
+      **Measured on the MSI (4 Dec 2026, commit `5668068`, reverted in `61266f8`) and rejected.**
+      f = 2.5 plus the collected retune tightened every tuned limit (`step.k` 1.0619 to 0.4248,
+      `step.h` 30.0 to 12.0, `drift.L` 10.0 to 4.0, `replay.near_thr` 0.9 to 0.7; tuning's
+      false-alarm target 1.9669 to 0.200 per location-year). Catch rate stayed 1.000 in all 11
+      table rows, but the power on the attacks that matter went with the widening: the replay
+      sweep fell 88% to 48% at a 3-day replay and 96% to 64% at 7 days with 0.5% and 1.0% noise
+      (14 days and no noise held), test replay recall 0.703 to 0.501 and F1 0.686 to 0.544 (unseen
+      year 0.690 to 0.506, 0.770 to 0.631), replay median delay 2 to 2.5 days (unseen 2 to 3),
+      step attribution at +30 days 0.870 to 0.720 (unseen drift 0.425 to 0.397) and replay Brier
+      0.0090 to 0.0128. The `reference` check then failed on 67 differences, so the run was
+      reverted rather than promoted. Short replays are the system's headline claim, so f is not the
+      lever: the next attempt is the calibration quantile (`c`), which needs its own collected
+      retune. The red-team batch was not rerun at f = 2.5, so the clean alarm itself is still
+      unmeasured — the rejection rests on the replay and attribution loss.
 
 - [x] **Detection floor: the smallest lie that can hide, per site.** The red team already
       bisects one shape into the largest-hidden envelope. Turn that into a stated capability
