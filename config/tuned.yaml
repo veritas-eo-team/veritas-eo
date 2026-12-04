@@ -1,14 +1,14 @@
 # written by: python -m src.eval.tune (train locations only, years before test_year)
 step:
   phi: 0.1632
-  k: 1.0619
-  h: 30.0
+  k: 0.4248
+  h: 12.0
 drift:
   phi: 0.1632
-  L: 10.0
+  L: 4.0
   t_thr: 8.0
 replay:
-  near_thr: 0.9
+  near_thr: 0.7
 consistency:
   sensor_class: GRIDDED
   clearsky_tol: 0.0
@@ -21,7 +21,7 @@ long_bias:
   tolerance: 5.0
   min_baseline_days: 90
   min_window_days: 180
-  phi: 0.1632435476079769
+  phi: 0.16324354760797694
 fusion:
   shape_penalty: 0.01
   shape_min_ramp: 5
@@ -62,7 +62,7 @@ tuning:
     conflict_days: 1146
     rate: 0.2206
   system_before:
-    fa_per_location_year: 1.9669
+    fa_per_location_year: 0.2
     catch_step: 1.0
     catch_drift: 1.0
     catch_replay: 1.0
@@ -83,5 +83,5 @@ tuning:
       drift_alarm: 0.0778
       step_30d: 0.9667
       step_alarm: 0.8333
-  fusion_brier_rules: 0.0107
-  fusion_brier_lr_location_oof: 0.0076
+  fusion_brier_rules: 0.011
+  fusion_brier_lr_location_oof: 0.0078
