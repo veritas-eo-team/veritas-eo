@@ -247,3 +247,45 @@ def test_sigma_tail_factor_validation():
         cm.tail_factor_from_config({"context_model": {"sigma_tail_factor": 0.5}})
     assert cm.tail_factor_from_config({}) == 1.0
     assert cm.tail_factor_from_config({"context_model": {"sigma_tail_factor": 2.0}}) == 2.0
+
+
+def _core_inputs(seed: int = 3, n: int = 600):
+    rng = np.random.default_rng(seed)
+    groups = np.repeat(np.array([f"loc{i}" for i in range(6)], dtype=object), n // 6)
+    X = rng.normal(size=(len(groups), 3))
+    y = X[:, 0] + 0.2 * rng.standard_t(3, len(groups))   # heavy tail, like clean z
+    return X, y, groups
+
+
+def test_sigma_quantile_median_is_the_shipped_calibration():
+    X, y, groups = _core_inputs()
+    base = cm._fit_core(X, y, groups, 1.0, 5)
+    same = cm._fit_core(X, y, groups, 1.0, 5, sigma_quantile=cm.DEFAULT_SIGMA_QUANTILE)
+    assert same["c"] == base["c"]
+    assert cm._normal_abs_quantile(0.5) == pytest.approx(cm.MEDIAN_ABS_Z)
+
+
+def test_sigma_quantile_matches_the_tail_and_widens_c():
+    X, y, groups = _core_inputs()
+    base = cm._fit_core(X, y, groups, 1.0, 5)
+    tail = cm._fit_core(X, y, groups, 1.0, 5, sigma_quantile=0.95)
+    assert tail["c"] > base["c"]          # a heavy tail needs more sigma than the median
+    assert cm._normal_abs_quantile(0.95) == pytest.approx(1.959964, abs=1e-6)
+
+
+def test_sigma_quantile_is_used_by_the_model():
+    model = cm.ContextModel(alpha=1.0, sigma_min=0.02, test_year=2024,
+                             context_vars=["T2M"], sigma_quantile=0.95)
+    assert model.sigma_quantile == 0.95
+    plain = cm.ContextModel(alpha=1.0, sigma_min=0.02, test_year=2024, context_vars=["T2M"])
+    assert plain.sigma_quantile == cm.DEFAULT_SIGMA_QUANTILE
+
+
+def test_sigma_quantile_validation():
+    for bad in (0.4, 0.0, -1.0, 1.0, 1.5):
+        with pytest.raises(ValueError, match="sigma_quantile"):
+            cm.check_sigma_quantile(bad)
+    with pytest.raises(ValueError, match="sigma_quantile"):
+        cm.quantile_from_config({"context_model": {"sigma_quantile": 0.4}})
+    assert cm.quantile_from_config({}) == 0.5
+    assert cm.quantile_from_config({"context_model": {"sigma_quantile": 0.9}}) == 0.9

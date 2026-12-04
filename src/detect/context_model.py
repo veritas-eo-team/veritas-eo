@@ -24,6 +24,7 @@ import argparse
 import hashlib
 import warnings
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any, Mapping, Sequence
 
 import joblib
@@ -46,6 +47,9 @@ DSC_CAP = 60.0
 EXCLUDED_VARS = frozenset({"GWETTOP"})   # slow state variable: reflects past rain, not today's sky
 REF_WINDOW = 60                          # days used for calibration during the reference period
 MEDIAN_ABS_Z = 0.6744897501960817       # median |N(0, 1)|
+DEFAULT_SIGMA_QUANTILE = 0.5   # match the middle of the out-of-fold |z|; 0.5 = shipped
+SIGMA_QUANTILE_MIN = 0.5       # cannot go lower: that would only add alarms
+SIGMA_QUANTILE_MAX = 0.999
 RESIDUAL_FLOOR = 1e-4                   # keeps log|residual| finite
 DEFAULTS: dict[str, float] = {"alpha": 1.0, "sigma_min": 0.02}
 OUTPUT_COLUMNS: list[str] = ["expected", "sigma", "gap", "z"]
@@ -119,8 +123,17 @@ def _make_pipe(alpha: float) -> Pipeline:
     ])
 
 
-def _fit_core(X: np.ndarray, y: np.ndarray, groups: np.ndarray, alpha: float, n_splits: int) -> dict[str, Any]:
-    """Mean model, scale model and calibration factor c, using out-of-fold residuals."""
+def _fit_core(X: np.ndarray, y: np.ndarray, groups: np.ndarray, alpha: float, n_splits: int,
+              sigma_quantile: float = DEFAULT_SIGMA_QUANTILE) -> dict[str, Any]:
+    """Mean model, scale model and calibration factor c, using out-of-fold residuals.
+
+    ``sigma_quantile`` q says which quantile of the out-of-fold |residual| / scale
+    is matched to the same quantile of |N(0, 1)|. The default q = 0.5 is the
+    median (MEDIAN_ABS_Z) and reproduces the shipped numbers bit for bit; a larger
+    q matches the tail instead of the middle, so a heavy tail widens c without
+    narrowing every day (docs/TODO.md item 6). q is a fitting-time choice only:
+    the fitted c carries it, and its value is an MSI-only retune.
+    """
     n_groups = len(np.unique(groups))
     if n_groups < 2:
         raise ValueError("the context model needs at least 2 locations (GroupKFold by location)")
@@ -135,7 +148,11 @@ def _fit_core(X: np.ndarray, y: np.ndarray, groups: np.ndarray, alpha: float, n_
     for train, held in splits:
         log_scale[held] = _make_pipe(alpha).fit(X[train], log_abs[train]).predict(X[held])
     ratio = np.abs(resid) / np.exp(log_scale)
-    c = float(np.median(ratio) / MEDIAN_ABS_Z)
+    q = check_sigma_quantile(sigma_quantile)
+    if q == DEFAULT_SIGMA_QUANTILE:
+        c = float(np.median(ratio) / MEDIAN_ABS_Z)   # shipped calibration, bit for bit
+    else:
+        c = float(np.quantile(ratio, q) / _normal_abs_quantile(q))
 
     return {
         "mean": _make_pipe(alpha).fit(X, y),
@@ -196,6 +213,7 @@ class ContextModel:
         sigma_min: float | None = None,
         test_year: int | None = None,
         context_vars: Sequence[str] | None = None,
+        sigma_quantile: float | None = None,
         n_splits: int = 5,
         cfg: Mapping[str, Any] | None = None,
     ) -> None:
@@ -207,6 +225,9 @@ class ContextModel:
         self.test_year = int(test_year if test_year is not None else cfg["test_year"])
         self.context_vars = list(context_vars if context_vars is not None else cfg["context_vars"])
         self.n_splits = int(n_splits)
+        self.sigma_quantile = check_sigma_quantile(
+            sigma_quantile if sigma_quantile is not None
+            else section.get("sigma_quantile", DEFAULT_SIGMA_QUANTILE))
         self.feature_names_ = feature_names(self.context_vars)
         self.mean_: Pipeline | None = None
         self.scale_: Pipeline | None = None
@@ -243,7 +264,7 @@ class ContextModel:
         """Fit on train-split frames, rows with a target before test_year only."""
         _check_frames(frames)
         X, y, groups = self._training_rows(frames)
-        core = _fit_core(X, y, groups, self.alpha, self.n_splits)
+        core = _fit_core(X, y, groups, self.alpha, self.n_splits, self.sigma_quantile)
         self.mean_, self.scale_, self.c_ = core["mean"], core["scale"], core["c"]
         self.train_locations_ = sorted({str(g) for g in groups})
         self.fit_info_ = {k: core[k] for k in ("c", "oof_gap_rmse", "n_rows", "n_locations")}
@@ -270,7 +291,7 @@ class ContextModel:
         for train_idx, held_idx in outer.split(dummy, groups=np.array(locations, dtype=object)):
             train_frames = [frames[i] for i in train_idx]
             X, y, groups = self._training_rows(train_frames)
-            core = _fit_core(X, y, groups, self.alpha, self.n_splits)
+            core = _fit_core(X, y, groups, self.alpha, self.n_splits, self.sigma_quantile)
             seen = sorted({str(g) for g in groups})
             for i in held_idx:
                 outputs[i] = _outputs(core["mean"], core["scale"], core["c"], self.sigma_min,
@@ -390,6 +411,28 @@ def tail_factor_from_config(cfg: Mapping[str, Any]) -> float:
     """sigma_tail_factor from the context_model section (1.0 when unset)."""
     section = dict(cfg.get("context_model") or {})
     return check_sigma_tail_factor(section.get("sigma_tail_factor", DEFAULT_SIGMA_TAIL))
+
+
+def check_sigma_quantile(value: float) -> float:
+    """Validate a sigma_quantile: 0.5 reproduces the shipped numbers."""
+    q = float(value)
+    if not SIGMA_QUANTILE_MIN <= q <= SIGMA_QUANTILE_MAX:
+        raise ValueError(
+            f"sigma_quantile must be between {SIGMA_QUANTILE_MIN:g} and "
+            f"{SIGMA_QUANTILE_MAX:g}, got {q:g}"
+        )
+    return q
+
+
+def quantile_from_config(cfg: Mapping[str, Any]) -> float:
+    """sigma_quantile from the context_model section (0.5 when unset)."""
+    section = dict(cfg.get("context_model") or {})
+    return check_sigma_quantile(section.get("sigma_quantile", DEFAULT_SIGMA_QUANTILE))
+
+
+def _normal_abs_quantile(q: float) -> float:
+    """Quantile q of |N(0, 1)|: the same normalising quantile as MEDIAN_ABS_Z."""
+    return float(NormalDist().inv_cdf((1.0 + q) / 2.0))
 
 
 def calibrate_site(

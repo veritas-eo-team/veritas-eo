@@ -283,6 +283,12 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       lever: the next attempt is the calibration quantile (`c`), which needs its own collected
       retune. The red-team batch was not rerun at f = 2.5, so the clean alarm itself is still
       unmeasured — the rejection rests on the replay and attribution loss.
+      Knob for the quantile route in place, value not measured: `_fit_core(..., sigma_quantile=q)`
+      matches quantile q of the out-of-fold |residual| / scale to the same quantile of |N(0, 1)|
+      instead of the median, and `context_model.sigma_quantile` carries it. q = 0.5 is the shipped
+      calibration bit for bit; a larger q (e.g. 0.95) fixes the tail scale instead of widening
+      every day, which is the one route the f result leaves open. Same MSI-only retune, same
+      regenerated tables, catch rate measured before and after.
 
 - [x] **Detection floor: the smallest lie that can hide, per site.** The red team already
       bisects one shape into the largest-hidden envelope. Turn that into a stated capability

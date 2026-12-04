@@ -44,6 +44,11 @@ context_model:
     # placeholder: widen the calibrated sigma by this factor so the out-of-fold
     # tail matches (1.0 = median-calibrated = the shipped numbers). Its value and
     # the tail target are MSI-only: one collected retune (docs/TODO.md item 6).
+  sigma_quantile: 0.5
+    # placeholder: which quantile of the out-of-fold |z| the calibration matches
+    # (0.5 = median = the shipped numbers). Above 0.5 it matches the tail instead
+    # of the middle, so a heavy tail widens sigma without a global factor. A
+    # fitting-time choice; its value is MSI-only (docs/TODO.md item 6).
 
 step:
   k: 0.75             # placeholder: CUSUM allowance in z units (tuning: half the z-shift of a 12% step)
