@@ -30,6 +30,7 @@ from src.detect.context_model import (
     DEFAULT_REF_DAYS,
     ContextModel,
     calibrate_site,
+    tail_factor_from_config,
 )
 from src.detect.fusion import fuse
 from src.respond.policy import decide
@@ -153,7 +154,8 @@ def run_pipeline(df: pd.DataFrame, model: ContextModel | None = None,
     index = df.index
 
     ref_days, min_ref = _ref_params(cfg)
-    cal = calibrate_site(model.predict(df), ref_days, min_ref)
+    cal = calibrate_site(model.predict(df), ref_days, min_ref,
+                         sigma_tail_factor=tail_factor_from_config(cfg))
     z, gap = cal["z"], cal["gap"]
     gap_values = gap.to_numpy(dtype=float)
 

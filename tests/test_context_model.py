@@ -202,3 +202,48 @@ def test_calibration_removes_a_seasonal_bias():
     after = cal["gap"].iloc[365:].to_numpy()
     assert abs(np.corrcoef(after, season[365:])[0, 1]) < 0.15
     assert after.std() < 0.04
+
+
+def test_sigma_tail_factor_default_is_a_no_op():
+    out = _gap_frame()
+    pd.testing.assert_frame_equal(cm.calibrate_site(out), cm.calibrate_site(out, sigma_tail_factor=1.0))
+    pd.testing.assert_frame_equal(cm.calibrate_site(out),
+                                  cm.calibrate_site(out, sigma_tail_factor=cm.DEFAULT_SIGMA_TAIL))
+    assert cm.calibrate_site(out).attrs["sigma_tail_factor"] == 1.0
+
+
+def test_sigma_tail_factor_widens_sigma_and_narrows_z():
+    out = _gap_frame(step_at=500)
+    base = cm.calibrate_site(out)
+    wide = cm.calibrate_site(out, sigma_tail_factor=2.5)
+    np.testing.assert_allclose(wide["sigma"], base["sigma"] * 2.5)
+    np.testing.assert_allclose(wide["z"], base["z"] / 2.5)
+    pd.testing.assert_series_equal(wide["gap"], base["gap"])
+    pd.testing.assert_series_equal(wide["expected"], base["expected"])
+    assert wide.attrs["sigma_tail_factor"] == 2.5
+    assert wide.attrs["site_offset"] == base.attrs["site_offset"]
+
+
+def test_sigma_tail_factor_is_causal():
+    out = _gap_frame()
+    full = cm.calibrate_site(out, sigma_tail_factor=2.5)
+    for t in (10, 200, 400, 800):
+        pd.testing.assert_frame_equal(cm.calibrate_site(out.iloc[:t], sigma_tail_factor=2.5),
+                                      full.iloc[:t], check_freq=False)
+
+
+def test_sigma_tail_factor_keeps_c3_identities(fitted, frames):
+    cal = cm.calibrate_site(fitted.predict(frames[3]), sigma_tail_factor=2.5)
+    ok = cal["gap"].notna()
+    np.testing.assert_allclose(cal["z"][ok], cal["gap"][ok] / cal["sigma"][ok])
+
+
+def test_sigma_tail_factor_validation():
+    out = _gap_frame()
+    for bad in (0.5, 0.9, 0.0, -1.0, 5.01):
+        with pytest.raises(ValueError, match="sigma_tail_factor"):
+            cm.calibrate_site(out, sigma_tail_factor=bad)
+    with pytest.raises(ValueError, match="sigma_tail_factor"):
+        cm.tail_factor_from_config({"context_model": {"sigma_tail_factor": 0.5}})
+    assert cm.tail_factor_from_config({}) == 1.0
+    assert cm.tail_factor_from_config({"context_model": {"sigma_tail_factor": 2.0}}) == 2.0

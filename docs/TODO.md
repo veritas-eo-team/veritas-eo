@@ -264,7 +264,12 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       `c` (or the scale quantile) so the out-of-fold tail matches, roughly sigma x 2-2.5; a 12%
       step would still sit near z -3. Cost: sigma feeds gap, z and all four scores, so one
       collected MSI retune, a refreshed reference table and regenerated tables, with catch rate
-      measured before and after. Not started: tuning is MSI-only.
+      measured before and after. Knob in place, value not measured: `calibrate_site(...,
+      sigma_tail_factor=f)` multiplies the calibrated sigma by f and divides z by f (gap and
+      expected unchanged), default 1.0, read from `context_model.sigma_tail_factor` by the
+      pipeline and the tuner. f alone is not enough for the 2024-12-09 day: at 2.5 it still sits
+      at |z| 2.04, so the retune must choose f and the tail target together. Still MSI-only:
+      one collected retune, then set the value and regenerate the tables.
 
 - [x] **Detection floor: the smallest lie that can hide, per site.** The red team already
       bisects one shape into the largest-hidden envelope. Turn that into a stated capability

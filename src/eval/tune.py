@@ -43,7 +43,13 @@ from sklearn.model_selection import GroupKFold
 from src.attacks.inject import inject
 from src.common import EPS, PATHS, get_logger, load_config
 from src.detect import consistency, drift, long_bias, replay, step
-from src.detect.context_model import DEFAULT_MIN_REF_DAYS, DEFAULT_REF_DAYS, ContextModel, calibrate_site
+from src.detect.context_model import (
+    DEFAULT_MIN_REF_DAYS,
+    DEFAULT_REF_DAYS,
+    ContextModel,
+    calibrate_site,
+    tail_factor_from_config,
+)
 from src.detect.fusion import (
     DEFAULT_SLOPE,
     SHAPE_LOOKBACK,
@@ -126,7 +132,8 @@ def build_clean(frames: Sequence[pd.DataFrame], cfg: Mapping[str, Any]) -> list[
     for df, pred in zip(frames, oof):
         keep = np.asarray(df.index.year < ty)
         sub = df.loc[keep]
-        cal = calibrate_site(pred.loc[keep], ref, min_ref)
+        cal = calibrate_site(pred.loc[keep], ref, min_ref,
+                             sigma_tail_factor=tail_factor_from_config(cfg))
         n = len(sub)
         out.append(TuneSeries(
             location=str(df.attrs.get("location")), attack="none", df=sub,

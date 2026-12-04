@@ -40,6 +40,10 @@ locations:
 context_model:
   alpha: 1.0          # placeholder: ridge penalty
   sigma_min: 0.02     # placeholder: floor on predicted std of the log gap
+  sigma_tail_factor: 1.0
+    # placeholder: widen the calibrated sigma by this factor so the out-of-fold
+    # tail matches (1.0 = median-calibrated = the shipped numbers). Its value and
+    # the tail target are MSI-only: one collected retune (docs/TODO.md item 6).
 
 step:
   k: 0.75             # placeholder: CUSUM allowance in z units (tuning: half the z-shift of a 12% step)

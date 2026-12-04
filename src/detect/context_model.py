@@ -316,6 +316,9 @@ class ContextModel:
 DEFAULT_REF_DAYS = 365
 DEFAULT_MIN_REF_DAYS = 30
 SCALE_CLIP = (0.5, 2.0)
+DEFAULT_SIGMA_TAIL = 1.0   # widen sigma so the out-of-fold tail matches; 1.0 = shipped
+SIGMA_TAIL_MIN = 1.0       # cannot narrow: that would only add alarms
+SIGMA_TAIL_MAX = 5.0
 SEASONAL_MIN_DAYS = 300  # valid reference days needed to fit the annual cycle
 
 _SCREEN_CACHE: dict[tuple[str, int, int], tuple[int, bool]] = {}
@@ -372,12 +375,30 @@ def _harmonics(index: pd.DatetimeIndex) -> np.ndarray:
     return np.column_stack([np.ones(len(index)), np.sin(angle), np.cos(angle)])
 
 
+def check_sigma_tail_factor(value: float) -> float:
+    """Validate a sigma_tail_factor: 1.0 reproduces the shipped numbers."""
+    factor = float(value)
+    if not SIGMA_TAIL_MIN <= factor <= SIGMA_TAIL_MAX:
+        raise ValueError(
+            f"sigma_tail_factor must be between {SIGMA_TAIL_MIN:g} and "
+            f"{SIGMA_TAIL_MAX:g}, got {factor:g}"
+        )
+    return factor
+
+
+def tail_factor_from_config(cfg: Mapping[str, Any]) -> float:
+    """sigma_tail_factor from the context_model section (1.0 when unset)."""
+    section = dict(cfg.get("context_model") or {})
+    return check_sigma_tail_factor(section.get("sigma_tail_factor", DEFAULT_SIGMA_TAIL))
+
+
 def calibrate_site(
     out: pd.DataFrame,
     ref_days: int = DEFAULT_REF_DAYS,
     min_ref_days: int = DEFAULT_MIN_REF_DAYS,
     seasonal: bool = True,
     hardening: bool = True,
+    sigma_tail_factor: float = DEFAULT_SIGMA_TAIL,
 ) -> pd.DataFrame:
     """Causal per-site calibration of predict() output against a reference period.
 
@@ -396,8 +417,17 @@ def calibrate_site(
     period's gaps: if a change point is found, the pre-change segment is dropped
     and the fit is redone on the post-change segment. ``cal.attrs['calibration_contaminated']``
     is set True when that happens, so a contaminated site is reported as a limitation.
+
+    ``sigma_tail_factor`` f >= 1 widens the calibrated sigma by f and narrows z by
+    f; gap and expected stay unchanged, so z = gap / sigma still holds. The default
+    f = 1.0 is a no-op and keeps the shipped median-calibrated numbers. The median
+    calibration fixes the middle of the out-of-fold |z| distribution, not its tail,
+    and clean z is heavy-tailed (docs/TODO.md item 6: the one clean alarm,
+    alice_springs 2024-12-09, reads |z| = 5.09). f is how the tail could be
+    matched instead, but its value is an MSI-only retune: nothing here measures it.
     """
     n = len(out)
+    factor = check_sigma_tail_factor(sigma_tail_factor)
     gap = out["gap"].to_numpy(dtype=float)
     sigma = out["sigma"].to_numpy(dtype=float)
     expected = out["expected"].to_numpy(dtype=float)
@@ -449,12 +479,13 @@ def calibrate_site(
     # _outputs (cap for near-zero model sigma).
     cal = out.copy()
     cal["expected"] = (expected + EPS) * np.exp(offset) - EPS
-    cal["sigma"] = sigma * scale
+    cal["sigma"] = sigma * scale * factor
     cal["gap"] = gap - offset
     cal["z"] = cal["gap"] / cal["sigma"]
     cal.attrs = dict(out.attrs)
     cal.attrs["site_offset"] = float(offset[-1]) if n else float("nan")
     cal.attrs["site_scale"] = float(scale[-1]) if n else float("nan")
+    cal.attrs["sigma_tail_factor"] = factor
     cal.attrs["calibration_contaminated"] = bool(contaminated)
     return cal
 
@@ -578,7 +609,8 @@ def train_cli() -> int:
         in_ty = df.index.year == ty
         full = model.predict(df)
         clim = base.predict(df)
-        cal = calibrate_site(model.predict(df.loc[f"{ty - 1}-01-01":]))
+        cal = calibrate_site(model.predict(df.loc[f"{ty - 1}-01-01":]),
+                             sigma_tail_factor=tail_factor_from_config(cfg))
         parts = {
             "oof_gap": o["gap"].to_numpy()[before], "oof_z": o["z"].to_numpy()[before],
             "clim": clim["gap"].to_numpy()[before],
