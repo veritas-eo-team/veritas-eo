@@ -176,7 +176,7 @@ python -m src.eval.tune                        # thresholds -> config/tuned.yaml
 python -m src.eval.run_benchmark --sweep       # benchmark -> results/
 python -m src.pipeline --location kairouan --attack step --size 0.12 --seed 1
 python -m src.trust.gateway --demo             # signed sensor + gateway attack cases
-pytest                                         # 334 offline tests
+pytest                                         # 358 offline tests
 ```
 
 **Sentinel-2 credentials (optional).** Create a free Copernicus Data Space account and an OAuth client (Sentinel Hub dashboard, User settings → OAuth clients), then set them for the current terminal only:

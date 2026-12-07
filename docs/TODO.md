@@ -310,6 +310,13 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       exactly what the downward case lacks (section 3). Cost: new attack family, a second
       series through `src/attacks/`, `src/eval/scenarios.py` and the metrics, then one batch,
       so it can change the README tables and figures. Do not start it without MSI time.
+      **Fitting it as a context feature was measured and rejected (7 Dec 2026).** Two MSI batches
+      (sigma_quantile 0.95 then 0.5) moved the false alarms between years instead of removing
+      them: at 0.5, unseen-year false alarms per location-year went 0.000 to 0.218 (step), 0.003
+      to 0.139 (replay) and 0.055 to 0.111 (none) while 2024 test false alarms fell to 0.000, and
+      the 180-day detection floor did not move. It stays excluded from the feature layer; the
+      witness route above is unaffected. Numbers in
+      `docs/experiments/context_model_variants.md`.
 
 - [x] **Per-detector blame and a counterfactual "why".** When the alarm fires, the console
       should answer which witness moved (neighbour context, clear-sky ceiling, replay, deletion,
