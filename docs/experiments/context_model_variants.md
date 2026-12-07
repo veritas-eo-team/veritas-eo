@@ -27,3 +27,38 @@ on 2023.
 
 **Decision.** Keep the current context model. Report a per-site minimum detectable bias instead of
 a single headline, and state the cloudy-site limit openly.
+
+## GWETTOP as a fitted context variable (rejected)
+
+**Goal.** `GWETTOP` (surface soil wetness) is downloaded for every site but excluded at the feature
+layer because it reflects past rain, not today's sky. It is a near-independent witness for
+`PRECTOTCORR` - a 30-day rain lie leaves soil wetness behind - so fitting it was expected to explain
+part of the gap noise at the sites that are hardest to model.
+
+**Method.** One change: `EXCLUDED_VARS = frozenset()` (22 features: `ctx_GWETTOP` +
+`ctx_GWETTOP_missing`), then a full MSI batch each time (`--train`, `tune`, `run_benchmark --sweep`,
+`red_team --floor`), judged against the committed reference table.
+
+| Batch | Features | c | unseen-year FA/location-year step / replay / censor / none | 2024 test FA/location-year replay / censor / none |
+|---|---|---|---|---|
+| shipped | 20 | 1.8245 | 0.000 / 0.0031 / 0.0033 / 0.0554 | 0.2442 / 0.2507 / 0.1996 |
+| GWETTOP, sigma_quantile 0.95 | 22 | 2.176 | 0.0959 / 0.0678 / 0.0597 / 0.055 | 0.000 / 0.000 / 0.000 |
+| GWETTOP, sigma_quantile 0.5 | 22 | 1.8375 | 0.2184 / 0.1388 / 0.1359 / 0.1109 | 0.000 / 0.000 / 0.000 |
+
+**Findings.**
+
+1. The false alarms do not disappear, they move: the 2024 test split goes to zero while the
+   unseen-year split rises. The residual distribution shifts between years instead of sharpening,
+   which is the one failure mode a trust monitor cannot have.
+2. This is the feature, not the calibration quantile. The 0.95 batch widened sigma (+19.3% on `c`)
+   and still showed the unseen-year rise; the 0.5 batch reproduces it at 1.8-2.3x with `c` within
+   0.7% of shipped.
+3. No red-team gain. The 180-day detection floor is unchanged: abidjan still 35.0% at the 3-day
+   pulse, lyon still >50%, alice_springs >50% -> 46.2%, and the coordinated-edit envelope moves
+   within a point.
+4. What the test rows give back is not discrimination: replay precision 0.670 -> 0.930 only because
+   the test false alarms left, while adaptive_step recall slips 0.650 -> 0.641 and step
+   attribution_acc_30d 0.87 -> 0.68.
+
+**Decision.** Keep `GWETTOP` at the feature layer (`EXCLUDED_VARS = frozenset({"GWETTOP"})`). It stays a
+downloaded witness, not a fitted feature. Retained as a measured negative rather than deleted.

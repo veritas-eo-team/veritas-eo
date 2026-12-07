@@ -44,12 +44,13 @@ MODEL_VERSION = 1
 CLRSKY_VAR = "CLRSKY_SFC_SW_DWN"
 LOG1P_VARS = frozenset({"PRECTOTCORR"})  # skewed, non-negative
 DSC_CAP = 60.0
-EXCLUDED_VARS = frozenset()  # GWETTOP is now a fitted context variable (no feature-layer exclusion)
-# NOTE: the committed artifacts/models/context_model.joblib was trained with GWETTOP
-# excluded at the feature layer (20 features). Once the MSI retune produces a freshly
-# fitted artifact (22 features: ctx_GWETTOP + ctx_GWETTOP_missing added), replace the
-# committed joblib and re-measure. A load-time compatibility shim is intentionally not
-# added here because a stale model must not silently run with a different feature width.
+EXCLUDED_VARS = frozenset({"GWETTOP"})   # slow state variable: reflects past rain, not today's sky
+# NOTE: GWETTOP was fitted as a context feature (22 features) for two measured MSI batches and
+# rejected both times. At sigma_quantile 0.5, unseen-year false alarms per location-year went
+# 0.000 -> 0.218 (step), 0.003 -> 0.139 (replay), 0.003 -> 0.136 (censor) and 0.055 -> 0.111 (none),
+# while 2024 test false alarms fell to 0.000: the residual distribution moves between years rather
+# than sharpening. The 0.95 batch showed the same rise with sigma widened 19%, so this is the
+# feature, not the quantile. See docs/experiments/context_model_variants.md.
 REF_WINDOW = 60                          # days used for calibration during the reference period
 MEDIAN_ABS_Z = 0.6744897501960817       # median |N(0, 1)|
 DEFAULT_SIGMA_QUANTILE = 0.5   # match the middle of the out-of-fold |z|; 0.5 = shipped
