@@ -312,7 +312,8 @@ class ContextModel:
         joblib.dump({
             "version": MODEL_VERSION,
             "params": {"alpha": self.alpha, "sigma_min": self.sigma_min, "test_year": self.test_year,
-                       "context_vars": self.context_vars, "n_splits": self.n_splits},
+                       "context_vars": self.context_vars, "n_splits": self.n_splits,
+                       "sigma_quantile": self.sigma_quantile},
             "feature_names": self.feature_names_,
             "mean": self.mean_, "scale": self.scale_, "c": self.c_,
             "train_locations": self.train_locations_, "fit_info": self.fit_info_,

@@ -81,6 +81,7 @@ def test_save_load_round_trip(fitted, frames, tmp_path):
     loaded = cm.ContextModel.load(path)
     pd.testing.assert_frame_equal(loaded.predict(frames[3]), fitted.predict(frames[3]))
     assert loaded.c_ == fitted.c_
+    assert loaded.sigma_quantile == fitted.sigma_quantile
 
 
 def test_oof_is_out_of_fold_by_location(frames):
