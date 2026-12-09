@@ -250,7 +250,7 @@ Extensions that raise the ceiling rather than close a listed limitation. The rul
 anything reported comes from an MSI batch, and any detector change means one collected retune
 plus regenerated tables. Nothing here is allowed to break a number that already has evidence.
 
-- [ ] **Tail-calibrated sigma: the one clean false alarm, and why it is not a threshold problem.**
+- [x] **Tail-calibrated sigma: the one clean false alarm, and why it is not a threshold problem.**
       The single clean alarm in the frozen batch is alice_springs (verify 7-8 Dec 2024, quarantine
       9-20 Dec 2024). A laptop diagnostic reproduction (not a reported number) puts the entry on
       2024-12-09: gap = log(11.89 / 13.75) = -0.145 against sigma 0.0285, z = -5.09, step_score
@@ -283,12 +283,19 @@ plus regenerated tables. Nothing here is allowed to break a number that already 
       lever: the next attempt is the calibration quantile (`c`), which needs its own collected
       retune. The red-team batch was not rerun at f = 2.5, so the clean alarm itself is still
       unmeasured — the rejection rests on the replay and attribution loss.
-      Knob for the quantile route in place, value not measured: `_fit_core(..., sigma_quantile=q)`
-      matches quantile q of the out-of-fold |residual| / scale to the same quantile of |N(0, 1)|
-      instead of the median, and `context_model.sigma_quantile` carries it. q = 0.5 is the shipped
-      calibration bit for bit; a larger q (e.g. 0.95) fixes the tail scale instead of widening
-      every day, which is the one route the f result leaves open. Same MSI-only retune, same
-      regenerated tables, catch rate measured before and after.
+      Knob for the quantile route: `_fit_core(..., sigma_quantile=q)` matches quantile q of the
+      out-of-fold |residual| / scale to the same quantile of |N(0, 1)| instead of the median, and
+      `context_model.sigma_quantile` carries it. q = 0.5 is the shipped calibration bit for bit.
+      **Measured on the MSI (9 Dec 2026, 20 features, q = 0.95, c = 2.244, +23% sigma) and rejected.**
+      Test replay and censor false alarms fell to 0.000 (0.2442 and 0.2507), catch rate stayed 1.000
+      in all 11 rows and every median delay held, but the clean row did not move (0.1996: the
+      alice_springs episode survives), the unseen-year replay row rose 0.0031 to 0.0123, and
+      adaptive_step recall slipped 0.650 to 0.637 with F1 0.788 to 0.778. The gain was replay
+      precision 0.670 to 0.834, which the docs already attribute to alarm persistence rather than
+      discrimination. The pre-registered bar (three false-alarm rows fall, unseen-year rows do not
+      rise, three power numbers within 0.02) failed on two clauses, so the shipped value stays 0.5.
+      Full numbers and the invalid-first-attempt note are in
+      `docs/experiments/context_model_variants.md`.
 
 - [x] **Detection floor: the smallest lie that can hide, per site.** The red team already
       bisects one shape into the largest-hidden envelope. Turn that into a stated capability
