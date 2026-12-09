@@ -328,7 +328,11 @@ def detect(target: pd.Series, z: pd.Series | None = None, params: Mapping[str, A
     score = np.maximum(score, np.where(missing, MISSING_SCORE, 0.0))
     alarm = score >= 1.0
     idx_np = index.to_numpy()
-    missing_start = pd.Series(np.where(missing, idx_np[gap_start], np.datetime64("NaT")), index=index)
+    # build the start dates without np.where on datetime64: mixing a datetime array with
+    # datetime64("NaT") makes numpy fall back to the deprecated "generic" timedelta unit.
+    missing_start = pd.Series(pd.NaT, index=index)
+    if missing.any():
+        missing_start[missing] = pd.to_datetime(idx_np[gap_start[missing]])
     out = pd.DataFrame({"score": score, "alarm": alarm, "exact": exact, "stuck": stuck,
                         "missing": missing, "missing_start": missing_start,
                         "m_matched": m_matched}, index=index)
