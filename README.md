@@ -240,7 +240,7 @@ src/pipeline.py  end-to-end daily pipeline
 src/eval/        scenarios.py, metrics.py, run_benchmark.py, tune.py
 web/             Next.js console (TypeScript, Tailwind, rendered locally)
 scripts/         run_all.py, demo.py, api_server.py
-docs/            DATA.md, USER_GUIDE.md, REPRODUCE.md, DEMO.md, experiments/
+docs/            DATA.md, USER_GUIDE.md, REPRODUCE.md, experiments/
 tests/           pytest suite (synthetic data, no internet)
 results/         benchmark outputs
 ```
