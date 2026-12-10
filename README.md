@@ -2,14 +2,21 @@
 
 **TSYP14 "Ground Truth Under Attack", Track 2: False-Data Injection.**
 
-A daily solar-radiation series can be falsified quietly: a 12% bias, a slow drift or a replayed week still looks like plausible weather, passes range checks, and shifts the irrigation, drought and insurance decisions built on it. VERITAS answers this with two independent layers:
+A lie in a solar-radiation series does not look like a lie. A 12% bias reads as a bright month. A slow drift reads as a dry season. A replayed week reads as normal weather. Each one passes range checks, and each one quietly bends the irrigation, drought and insurance decisions that depend on it.
 
-- **Cryptography** proves that data has not changed since it was recorded: every file and every sensor reading is signed with Ed25519 and chained into a tamper-evident log.
-- **Context** proves that the data still makes sense: each day is checked against what the attacker cannot control (neighbouring grid cells, other variables, clear-sky physics and Sentinel-2 cloud), and a daily trust score drives an action.
+VERITAS is built to catch that lie at the point where it enters the record.
 
-The second layer exists because the first one has a blind spot: a compromised sensor signs its false values with a valid key, and the signatures accept it.
+Two independent layers guard every day of data.
 
-**Headline result:** on 5 test locations (out of 23) that the system never saw during training, in a year it never saw (2024), every standard attack (12% step, drift to 15%, 7-day replay, 30-day deletion) was caught in all 100 runs, with 0.0 to 0.25 false-alarm episodes per location-year, at a median 0.306 ms per location-day on a laptop.
+**Layer 1. Cryptography: nothing changes unseen.** Every file and every sensor reading is signed with Ed25519 and chained into a tamper-evident log. Any change made after recording is visible.
+
+**Layer 2. Context: the numbers must still make sense.** Each day is checked against what an attacker cannot control: neighbouring grid cells, other variables, clear-sky physics and Sentinel-2 cloud. A daily trust score turns this evidence into an action.
+
+Layer 1 alone has a blind spot. A compromised sensor signs its false values with a valid key, and the signature check accepts them. Layer 2 closes that gap.
+
+**The evidence.** The system was tested on 5 locations out of 23 that it never saw in training, in a year it never saw (2024). All four standard attacks were caught in all 100 runs: a 12% step, a drift to 15%, a 7-day replay and a 30-day deletion. False alarms stayed between 0.0 and 0.25 episodes per location-year, at a median of 0.306 ms per location-day on a laptop.
+
+Team QUEEN · IEEE ISSATM SB
 
 ---
 

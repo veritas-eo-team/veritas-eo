@@ -9,7 +9,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "VERITAS · Weather data trust monitor",
   description:
-    "Detects false-data injection in a daily solar-radiation series using NASA POWER, Sentinel-2 and a causal online detector.",
+    "Checks a daily solar-radiation series against NASA POWER neighbours, clear-sky physics and Sentinel-2 cloud to give one trust score per day, with the reasons behind it.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
