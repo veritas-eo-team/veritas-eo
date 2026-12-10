@@ -274,7 +274,6 @@ Every limit below was measured, and the three fixes that looked promising were t
 | [docs/DATA.md](docs/DATA.md) | the official datasets (NASA POWER, Sentinel-2 L2A): variables, grid, locations, cleaning, provenance, acknowledgements |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | demo, web app, running scenarios, reproducing results, trust anchor, troubleshooting |
 | [docs/REPRODUCE.md](docs/REPRODUCE.md) | which command produced each committed number, and how to re-check it |
-| [docs/DEMO.md](docs/DEMO.md) | the two-to-three minute live demo: commands, what to point at, fallbacks |
 | [results/summary.md](results/summary.md) | all benchmark tables |
 
 **Data acknowledgements.** The data was obtained from the National Aeronautics and Space Administration (NASA) Langley Research Center (LaRC) Prediction of Worldwide Energy Resource (POWER) Project funded through the NASA Earth Science/Applied Science Program. Contains modified Copernicus Sentinel data 2018–2024, processed with the Sentinel Hub Statistical API of the Copernicus Data Space Ecosystem.
