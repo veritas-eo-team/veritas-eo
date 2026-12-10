@@ -18,7 +18,7 @@ The second layer exists because the first one has a blind spot: a compromised se
 1. [How it works](#how-it-works)
 2. [Results](#results)
 3. [Quick start](#quick-start)
-4. [Demo and web app](#demo-and-web-app)
+4. [Demo and console](#demo-and-console)
 5. [Step by step](#step-by-step)
 6. [Provenance log](#provenance-log)
 7. [Outputs](#outputs)
@@ -243,6 +243,7 @@ src/eval/        scenarios.py, metrics.py, run_benchmark.py, tune.py
 web/             Next.js console (TypeScript, Tailwind, rendered locally)
 scripts/         run_all.py, demo.py, api_server.py
 docs/            DATA.md, USER_GUIDE.md, REPRODUCE.md, experiments/
+docs/figures/    architecture.svg and .png (the mermaid flow as a picture)
 tests/           pytest suite (synthetic data, no internet)
 results/         benchmark outputs
 ```
