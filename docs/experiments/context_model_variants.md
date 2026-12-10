@@ -36,7 +36,7 @@ layer because it reflects past rain, not today's sky. It is a near-independent w
 part of the gap noise at the sites that are hardest to model.
 
 **Method.** One change: `EXCLUDED_VARS = frozenset()` (22 features: `ctx_GWETTOP` +
-`ctx_GWETTOP_missing`), then a full MSI batch each time (`--train`, `tune`, `run_benchmark --sweep`,
+`ctx_GWETTOP_missing`), then a full batch each time (`--train`, `tune`, `run_benchmark --sweep`,
 `red_team --floor`), judged against the committed reference table.
 
 | Batch | Features | c | unseen-year FA/location-year step / replay / censor / none | 2024 test FA/location-year replay / censor / none |
@@ -73,7 +73,7 @@ widening every day. The target was the one clean false alarm in the frozen batch
 window is quieter than 0.02 and the tail of clean `z` is heavy (pooled sd 1.60).
 
 **Method.** One change: `context_model.sigma_quantile: 0.5 -> 0.95` in `config/settings.yaml`, then
-one MSI batch at 20 features (`--train`, `tune`, `run_benchmark --sweep`); judged against the
+one batch at 20 features (`--train`, `tune`, `run_benchmark --sweep`); judged against the
 committed reference table with `scripts/check_results.py`. A first attempt at this batch is
 invalid: `config/settings.yaml` had not been edited, so both runs fitted `c = 1.8245` and the
 sweep reproduced the reference at 0 differences. The gate for a valid run is `c`: at `q = 0.95`

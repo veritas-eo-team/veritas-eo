@@ -30,3 +30,6 @@ results/score_*.csv
 demo_attacked.csv
 
 data/external/
+
+# working notes, kept locally
+docs/internal/

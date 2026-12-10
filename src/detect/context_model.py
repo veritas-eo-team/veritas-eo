@@ -45,7 +45,7 @@ CLRSKY_VAR = "CLRSKY_SFC_SW_DWN"
 LOG1P_VARS = frozenset({"PRECTOTCORR"})  # skewed, non-negative
 DSC_CAP = 60.0
 EXCLUDED_VARS = frozenset({"GWETTOP"})   # slow state variable: reflects past rain, not today's sky
-# NOTE: GWETTOP was fitted as a context feature (22 features) for two measured MSI batches and
+# NOTE: GWETTOP was fitted as a context feature (22 features) for two measured batches and
 # rejected both times. At sigma_quantile 0.5, unseen-year false alarms per location-year went
 # 0.000 -> 0.218 (step), 0.003 -> 0.139 (replay), 0.003 -> 0.136 (censor) and 0.055 -> 0.111 (none),
 # while 2024 test false alarms fell to 0.000: the residual distribution moves between years rather
@@ -137,8 +137,8 @@ def _fit_core(X: np.ndarray, y: np.ndarray, groups: np.ndarray, alpha: float, n_
     is matched to the same quantile of |N(0, 1)|. The default q = 0.5 is the
     median (MEDIAN_ABS_Z) and reproduces the shipped numbers bit for bit; a larger
     q matches the tail instead of the middle, so a heavy tail widens c without
-    narrowing every day (docs/TODO.md item 6). q is a fitting-time choice only:
-    the fitted c carries it, and its value is an MSI-only retune.
+    narrowing every day (README, Known limitations). q is a fitting-time choice
+    only: the fitted c carries it, and changing it means a retune.
     """
     n_groups = len(np.unique(groups))
     if n_groups < 2:
@@ -472,9 +472,9 @@ def calibrate_site(
     f; gap and expected stay unchanged, so z = gap / sigma still holds. The default
     f = 1.0 is a no-op and keeps the shipped median-calibrated numbers. The median
     calibration fixes the middle of the out-of-fold |z| distribution, not its tail,
-    and clean z is heavy-tailed (docs/TODO.md item 6: the one clean alarm,
+    and clean z is heavy-tailed (README, Known limitations: the one clean alarm,
     alice_springs 2024-12-09, reads |z| = 5.09). f is how the tail could be
-    matched instead, but its value is an MSI-only retune: nothing here measures it.
+    matched instead, but changing it means a retune: nothing here measures it.
     """
     n = len(out)
     factor = check_sigma_tail_factor(sigma_tail_factor)

@@ -240,7 +240,7 @@ src/pipeline.py  end-to-end daily pipeline
 src/eval/        scenarios.py, metrics.py, run_benchmark.py, tune.py
 web/             Next.js console (TypeScript, Tailwind, rendered locally)
 scripts/         run_all.py, demo.py, api_server.py
-docs/            DATA.md, USER_GUIDE.md
+docs/            DATA.md, USER_GUIDE.md, REPRODUCE.md, DEMO.md, experiments/
 tests/           pytest suite (synthetic data, no internet)
 results/         benchmark outputs
 ```
@@ -263,7 +263,7 @@ Every limit below was measured, and the three fixes that looked promising were t
 | One clean alarm | heavy-tailed clean z (pooled sd 1.60), a dry spell at alice_springs reads 5–9 sigma | widening sigma was measured and costs replay detection |
 | Site and sensor variation | abidjan: 12% step about six weeks, 2.7% about five months; NASA POWER stands in for a ground station | wet tropics are noisy; `sensor_class` sets a tolerance floor |
 
-**Tried and rejected.** Widening the calibrated sigma (`sigma_tail_factor` 2.5, which leaves the alice_springs day at 2.04) drops 3-day replay detection from 88% to 48%. Moving the calibration quantile to 0.95 leaves the clean alarm unchanged and raises unseen-year false alarms from 0.0031 to 0.0123. Adding GWETTOP as a context feature collapses test recall to 0. Each is recorded with numbers in [`docs/experiments/`](docs/experiments/) and closed in [`docs/TODO.md`](docs/TODO.md).
+**Tried and rejected.** Widening the calibrated sigma (`sigma_tail_factor` 2.5, which leaves the alice_springs day at 2.04) drops 3-day replay detection from 88% to 48%. Moving the calibration quantile to 0.95 leaves the clean alarm unchanged and raises unseen-year false alarms from 0.0031 to 0.0123. Adding GWETTOP as a context feature collapses test recall to 0. Each is recorded with numbers in [`docs/experiments/`](docs/experiments/).
 
 ---
 

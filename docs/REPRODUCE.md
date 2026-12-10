@@ -1,7 +1,7 @@
 # Reproducing the results
 
 Every number in `README.md`, the pitch and `results/` comes from the commands below, run on one
-machine (the MSI PC, conda env `eo-trust`) against the data and models committed here. This page
+machine (conda env `eo-trust`) against the data and models committed here. This page
 says which command produced which file, what can be re-checked on any machine, and what cannot.
 
 ## 1. One command
@@ -27,15 +27,15 @@ SHA-256, source, inputs and code version, not the file itself.
 
 | Committed artifact | Command | Machine, date |
 |---|---|---|
-| `results/summary.md`, `benchmark_table.csv`, `per_scenario.csv`, the four figures, cost and `system_info.json` | `python -m src.eval.run_benchmark --sweep` | MSI, 30 Nov 2026 |
-| `config/tuned.yaml` | `python -m src.eval.tune` | MSI, 30 Nov 2026 |
-| `results/red_team/envelope.csv`, `greedy.csv`, `tolerance_sensitivity.csv`, `summary.md` §1–3 | `python -m src.eval.red_team --down --sensor-classes GRIDDED CIMC_A CIMC_B` | MSI, 30 Nov 2026 |
-| `results/red_team/coordinated_envelope.csv`, `coordinated_greedy.csv`, `summary.md` §4 | the same command plus `--coordinated` | MSI, 1 Dec 2026 |
-| `results/red_team/floor.csv`, `floor.md` (detection floor) | the same command plus `--floor` | MSI, 3 Dec 2026 (278 s) |
-| `results/replay_noise/` | `python scripts/measure_replay_noise.py` | MSI, 1 Dec 2026 |
-| `results/baselines/` | `python -m src.eval.run_baselines --budget 1.0` | MSI, 30 Nov 2026 |
-| `results/leave_one_region_out/` | `python scripts/leave_one_region_out.py` | MSI, 30 Nov 2026 |
-| `data/provenance/log.jsonl` | appended by each download and derivation, never edited | MSI |
+| `results/summary.md`, `benchmark_table.csv`, `per_scenario.csv`, the four figures, cost and `system_info.json` | `python -m src.eval.run_benchmark --sweep` | 30 Nov 2026 |
+| `config/tuned.yaml` | `python -m src.eval.tune` | 30 Nov 2026 |
+| `results/red_team/envelope.csv`, `greedy.csv`, `tolerance_sensitivity.csv`, `summary.md` §1–3 | `python -m src.eval.red_team --down --sensor-classes GRIDDED CIMC_A CIMC_B` | 30 Nov 2026 |
+| `results/red_team/coordinated_envelope.csv`, `coordinated_greedy.csv`, `summary.md` §4 | the same command plus `--coordinated` | 1 Dec 2026 |
+| `results/red_team/floor.csv`, `floor.md` (detection floor) | the same command plus `--floor` | 3 Dec 2026 (278 s) |
+| `results/replay_noise/` | `python scripts/measure_replay_noise.py` | 1 Dec 2026 |
+| `results/baselines/` | `python -m src.eval.run_baselines --budget 1.0` | 30 Nov 2026 |
+| `results/leave_one_region_out/` | `python scripts/leave_one_region_out.py` | 30 Nov 2026 |
+| `data/provenance/log.jsonl` |  appended by each download and derivation, never edited | at download |
 
 The benchmark is deterministic: every random choice takes a seed, the split is by location and by
 year, and the pipeline is causal. A rerun on the same data and `tuned.yaml` reproduces
@@ -61,12 +61,12 @@ removed from the end. Only one machine may append to the log: another machine si
 key, which changes the head. That is why no tuning, benchmarking or data derivation runs on a
 second machine.
 
-## 4. Refreshing the reproducibility reference (MSI only)
+## 4. Refreshing the reproducibility reference
 
 `results/reference/benchmark_table.csv` is the output of a benchmark run kept as a control, so a
 later rerun can be compared against it with `python scripts/check_results.py`. It must be
 regenerated from a fresh rerun, never copied from the current table, or it stops being evidence.
-On the MSI PC, after `git pull`:
+After `git pull` on the measurement machine:
 
     cp results/benchmark_table.csv /tmp/committed_bench.csv
     python -m src.eval.run_benchmark --sweep
