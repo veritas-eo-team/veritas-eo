@@ -36,18 +36,20 @@ flowchart LR
     A["NASA POWER<br/>site + 4 neighbour cells"] --> L["Signed hash-chained<br/>provenance log"]
     B["Sentinel-2 L2A<br/>cloud statistics"] --> L
     L --> C["Aligned daily frame"]
-    C --> M["Context model<br/>expected value + uncertainty"]
-    M --> G["Gap = log observed - log expected<br/>per-site calibration"]
+    C --> M["Context model, per site<br/>reference year, calibration<br/>expected value + uncertainty"]
+    M --> G["Gap = log observed - log expected"]
     G --> D1["CUSUM<br/>steps"]
     G --> D2["EWMA + slope test<br/>drifts"]
-    C --> D3["Window matching and gaps<br/>replays, stuck values, deletions"]
+    C --> D3["Window matching<br/>missing runs, stuck runs,<br/>exact replays, censored"]
     C --> D4["Physics checks<br/>clear-sky ceiling, satellite cloud"]
-    D1 --> F["Fusion<br/>compromise probability"]
+    D1 --> F["Fusion<br/>p = compromise probability<br/>attack type + start day"]
     D2 --> F
     D3 --> F
     D4 --> F
     F --> P["Trust score and action<br/>accept / deweight / verify / quarantine"]
 ```
+
+The same chart as an image: [`docs/figures/architecture.svg`](docs/figures/architecture.svg), with a PNG beside it.
 
 **1. Record.** Every downloaded and derived file gets a signed record (SHA-256 of the content, source, inputs, code version, link to the previous record). An emulated sensor and gateway apply the same idea per reading: signature, sequence number, timestamp window and nonce.
 
